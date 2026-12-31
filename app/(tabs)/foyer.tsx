@@ -1,6 +1,6 @@
 import { alert } from '@/lib/alert';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { partnerOf, useStore } from '@/lib/store';
@@ -9,6 +9,7 @@ import { getIcsConnector, removeIcs, saveIcsUrl, syncIcs, type IcsConnector } fr
 import { Avatar, Button, Card, Header, Input, P, Screen, SectionTitle } from '@/components/ui';
 import { theme } from '@/lib/theme';
 import { inviteLink } from '@/lib/invite';
+import { feedLinks } from '@/lib/feed';
 import { disablePush, enablePush, pushState, sendTestPush, type PushState } from '@/lib/push';
 import { pickAndUploadAvatar, removeAvatar } from '@/lib/avatar';
 
@@ -20,6 +21,7 @@ export default function Foyer() {
   const [ics, setIcs] = useState<IcsConnector | null>(null);
   const [icsUrl, setIcsUrl] = useState('');
   const [icsBusy, setIcsBusy] = useState(false);
+  const [feedBusy, setFeedBusy] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -35,6 +37,43 @@ export default function Foyer() {
       return alert('Invitation copiée', 'Colle-la dans WhatsApp ou un SMS : elle contient le lien et les 3 étapes.');
     }
     await Share.share({ message });
+  }
+
+  // Abonnement au calendrier Tandem depuis le calendrier Apple (iPhone, Mac).
+  async function subscribeFeed() {
+    setFeedBusy(true);
+    try {
+      const { webcal } = await feedLinks();
+      if (Platform.OS === 'web') window.location.href = webcal;
+      else await Linking.openURL(webcal);
+    } catch (e: any) {
+      alert('Calendrier Tandem', e?.message ?? 'Impossible d’ouvrir le calendrier.');
+    } finally {
+      setFeedBusy(false);
+    }
+  }
+
+  // Pour Google Agenda et Outlook : on copie le lien, à coller dans « À partir de l'URL ».
+  async function copyFeed(renew = false) {
+    setFeedBusy(true);
+    try {
+      const { https } = await feedLinks(renew);
+      if (Platform.OS === 'web') {
+        await navigator.clipboard?.writeText(https);
+        alert(
+          renew ? 'Nouveau lien copié' : 'Lien copié',
+          renew
+            ? 'L’ancien lien ne fonctionne plus. Réabonne ton agenda avec ce nouveau lien.'
+            : 'Sur ordinateur, ouvre Google Agenda → « Autres agendas » → + → « À partir de l’URL », colle le lien et valide. Google met ensuite quelques heures à afficher les nouveautés.'
+        );
+      } else {
+        await Share.share({ message: https });
+      }
+    } catch (e: any) {
+      alert('Calendrier Tandem', e?.message ?? 'Impossible de copier le lien.');
+    } finally {
+      setFeedBusy(false);
+    }
   }
 
   async function addChild() {
@@ -275,8 +314,8 @@ export default function Foyer() {
               <Text style={styles.sub}>
                 {ics
                   ? ics.last_sync_at
-                    ? `Connecté · lu le ${new Date(ics.last_sync_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
-                    : 'Connecté'
+                    ? `Connecté · relu tout seul toutes les 4 h · dernière lecture le ${new Date(ics.last_sync_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${new Date(ics.last_sync_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+                    : 'Connecté · relu tout seul toutes les 4 h'
                   : 'Google Agenda, Outlook, iCloud · lecture seule'}
               </Text>
             </View>
@@ -296,6 +335,24 @@ export default function Foyer() {
               <Text style={styles.sub}>Ce lien donne accès en lecture à ton agenda : ne le partage avec personne d'autre.</Text>
             </>
           )}
+        </Card>
+
+        <Card>
+          <View style={styles.row}>
+            <View style={[styles.iconBox, { backgroundColor: theme.primarySoft }]}>
+              <Ionicons name="calendar-outline" size={20} color={theme.mint} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.name}>Voir Tandem dans mon agenda</Text>
+              <Text style={styles.sub}>Les tâches datées du foyer s'affichent dans ton agenda habituel</Text>
+            </View>
+          </View>
+          <Button title="Ajouter au calendrier iPhone / Mac" onPress={subscribeFeed} loading={feedBusy} variant="ghost" />
+          <Button title="Copier le lien (Google Agenda, Outlook)" onPress={() => copyFeed(false)} variant="ghost" />
+          <Text style={styles.sub}>
+            C'est un affichage : pour modifier ou cocher une tâche, passe par Tandem. Ce lien est personnel, ne le partage pas.
+          </Text>
+          <Button title="Changer de lien (coupe l'ancien)" onPress={() => copyFeed(true)} variant="quiet" />
         </Card>
 
         {Platform.OS !== 'web' && (

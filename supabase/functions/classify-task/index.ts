@@ -1,8 +1,9 @@
 // classify-task : éléments bruts (événement d'agenda, phrase dictée) -> tâches familiales via OpenAI.
-// Secret attendu : OPENAI_API_KEY (optionnel : OPENAI_MODEL pour forcer un modèle).
+// L'appel au modèle est dans openai.ts.
 // Sans clé, ou si l'appel échoue, répond {fallback:true} : l'app bascule alors
 // sur la fonction SQL ingest_items (classement par mots-clés).
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { askOpenAI, hasOpenAI } from './openai.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -21,9 +22,6 @@ type Item = {
   location: string | null;
 };
 
-// Du moins cher au plus ancien : on prend le premier que le compte accepte.
-const MODELS = ['gpt-6-luna', 'gpt-5-nano', 'gpt-4.1-mini', 'gpt-4o-mini'];
-
 const SYSTEM = `Tu es l'assistant de Tandem, une app qui rend visible la charge mentale parentale.
 On te donne des éléments bruts (événements d'agenda, phrases dictées par un parent).
 Pour chacun, décide s'il s'agit d'une TÂCHE FAMILIALE ou de gestion du foyer (quelque chose à anticiper, décider ou faire pour la maison, le couple ou les enfants).
@@ -39,56 +37,36 @@ Règles :
 - context : n'inclus que les clés connues, jamais de valeur inventée.
 - keep=false si ce n'est pas une tâche familiale. Une phrase dictée par un parent est presque toujours à garder.`;
 
-async function askOpenAI(apiKey: string, user: string): Promise<string> {
-  const forced = Deno.env.get('OPENAI_MODEL');
-  const models = forced ? [forced] : MODELS;
-  let lastError = 'aucun modèle disponible';
-  for (const model of models) {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: SYSTEM },
-          { role: 'user', content: user },
-        ],
-      }),
-      signal: AbortSignal.timeout(45000),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return data.choices?.[0]?.message?.content ?? '{}';
-    }
-    lastError = `${model}: ${res.status} ${(await res.text()).slice(0, 200)}`;
-    // Modèle inconnu ou non accessible : on essaie le suivant. Autre erreur (clé, quota) : inutile d'insister.
-    if (res.status !== 404 && res.status !== 400 && res.status !== 403) break;
-  }
-  throw new Error(lastError);
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
-  const apiKey = Deno.env.get('OPENAI_API_KEY');
-  if (!apiKey) return json({ fallback: true, reason: 'no_api_key' });
+  if (!hasOpenAI()) return json({ fallback: true, reason: 'no_api_key' });
 
   try {
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
-      global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
-    });
-    const { data: user } = await supabase.auth.getUser();
-    if (!user.user) return json({ error: 'unauthorized' }, 401);
-
-    const { household_id, member_id, items } = (await req.json()) as {
-      household_id: string;
-      member_id: string;
-      items: Item[];
-    };
-
-    const { data: me } = await supabase.from('members').select('id').eq('id', member_id).eq('user_id', user.user.id).maybeSingle();
-    if (!me) return json({ error: 'forbidden' }, 403);
+    // Deux façons d'appeler : l'app (jeton de la personne connectée) ou le serveur
+    // (relecture automatique des agendas, authentifiée par x-hook-secret).
+    const hook = req.headers.get('x-hook-secret');
+    const body = (await req.json()) as { household_id: string; member_id: string; items: Item[] };
+    const { household_id, member_id, items } = body;
+    let supabase;
+    if (hook) {
+      const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+      const { data: cfg } = await admin.rpc('push_config_get');
+      if (!(cfg as Record<string, string> | null)?.hook_secret || (cfg as Record<string, string>).hook_secret !== hook) {
+        return json({ error: 'forbidden' }, 403);
+      }
+      const { data: m } = await admin.from('members').select('id').eq('id', member_id).eq('household_id', household_id).maybeSingle();
+      if (!m) return json({ error: 'forbidden' }, 403);
+      supabase = admin;
+    } else {
+      supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+        global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+      });
+      const { data: user } = await supabase.auth.getUser();
+      if (!user.user) return json({ error: 'unauthorized' }, 401);
+      const { data: me } = await supabase.from('members').select('id').eq('id', member_id).eq('user_id', user.user.id).maybeSingle();
+      if (!me) return json({ error: 'forbidden' }, 403);
+    }
 
     const refs = items.map((i) => i.source_ref).filter(Boolean) as string[];
     const { data: existing } = refs.length
@@ -101,7 +79,7 @@ Deno.serve(async (req) => {
     const { data: children } = await supabase.from('children').select('id, first_name').eq('household_id', household_id);
 
     const text = await askOpenAI(
-      apiKey,
+      SYSTEM,
       `Enfants du foyer : ${(children ?? []).map((c) => c.first_name).join(', ') || 'aucun'}.\nDate du jour : ${new Date().toISOString()} (fuseau Europe/Paris).\nÉléments :\n${JSON.stringify(
         fresh.map((i, index) => ({ index, ...i })),
       )}`,

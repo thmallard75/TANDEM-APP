@@ -1,7 +1,17 @@
 project_id = "sttsvpqrvzsyqswejrpc"
 
 [functions.classify-task]
-verify_jwt = true
+# La fonction vérifie elle-même l'appelant (jeton de la personne, ou x-hook-secret pour le serveur)
+verify_jwt = false
 
 [functions.fetch-ics]
 verify_jwt = true
+
+[functions.push]
+verify_jwt = false
+
+[functions.agenda]
+verify_jwt = false
+
+[functions.sync-agendas]
+verify_jwt = false
