@@ -2,7 +2,7 @@ import { alert } from '@/lib/alert';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { supabase } from '@/lib/supabase';
 import { partnerOf, useStore } from '@/lib/store';
@@ -86,6 +86,15 @@ export default function Bilan() {
     await refresh();
   }
 
+  /** Envoie (ou copie) un message tout prêt pour ouvrir la discussion. */
+  async function sendOpener(message: string) {
+    if (Platform.OS === 'web') {
+      await navigator.clipboard?.writeText(message);
+      return alert('Message copié', 'Colle-le dans ta messagerie, ou garde-le comme point de départ pour en parler de vive voix.');
+    }
+    await Share.share({ message });
+  }
+
   async function shareRecap() {
     if (!recap || !partner) return;
     const month = new Date().toLocaleDateString('fr-FR', { month: 'long' });
@@ -135,6 +144,24 @@ export default function Bilan() {
   // Le côté le plus chargé descend : à gauche (moi) = rotation négative.
   const tilt = pctMe === null ? 0 : Math.max(-14, Math.min(14, (50 - pctMe) * 0.45));
 
+  // Quand le tandem penche : une phrase toute prête, formulée sans reproche, selon le côté où l'on se trouve.
+  const leaning = pctMe !== null && Math.max(pctMe, 100 - pctMe) > 60;
+  const iCarryMore = pctMe !== null && pctMe > 50;
+  const heavyCat = CATEGORIES.map((c) => {
+    const mine = report.scores.by_category?.[c]?.[me!.id] ?? 0;
+    const theirs = report.scores.by_category?.[c]?.[partner.id] ?? 0;
+    return { c, gap: iCarryMore ? mine - theirs : theirs - mine };
+  }).sort((x, y) => y.gap - x.gap)[0];
+  const catLabel = heavyCat && heavyCat.gap > 0 ? CATEGORY_STYLE[heavyCat.c].label.toLowerCase() : null;
+  const firstTask = report.suggestions[0]?.title;
+  const opener = iCarryMore
+    ? `J'ai beaucoup de choses en tête cette semaine${catLabel ? `, surtout côté ${catLabel}` : ''}. ` +
+      (firstTask ? `Est-ce que tu pourrais reprendre « ${firstTask} », du début à la fin ? ` : 'Est-ce qu\u2019on peut regarder ensemble ce que tu pourrais reprendre ? ') +
+      'Ça me soulagerait vraiment.'
+    : `J'ai vu que tu portes beaucoup cette semaine${catLabel ? `, surtout côté ${catLabel}` : ''}. ` +
+      (firstTask ? `Je reprends « ${firstTask} ». ` : '') +
+      'Dis-moi ce qui te soulagerait le plus, je m\u2019en occupe.';
+
   let streak = 0;
   for (const r of reports) {
     const p = share(r, me!.id, partner.id);
@@ -183,6 +210,22 @@ export default function Bilan() {
           <Text style={styles.heroText}>{w.text}</Text>
         </LinearGradient>
 
+        {leaning && (
+          <Card>
+            <Text style={styles.cardTitle}>💬 En parler sans tension</Text>
+            <P muted style={{ fontSize: 14 }}>
+              {iCarryMore
+                ? 'Tu portes plus cette semaine. Une demande précise passe mieux qu\u2019un reproche. Par exemple :'
+                : `${partner.display_name} porte plus cette semaine. Proposer avant qu\u2019on te le demande change tout. Par exemple :`}
+            </P>
+            <View style={styles.opener}>
+              <Text style={styles.openerText}>{opener}</Text>
+            </View>
+            <Button title={Platform.OS === 'web' ? 'Copier ce message' : 'Envoyer ce message'} onPress={() => sendOpener(opener)} variant="ghost" />
+            <Button title="Tous les conseils pour en parler" onPress={() => router.push('/conseils')} variant="quiet" />
+          </Card>
+        )}
+
         {streak >= 2 && (
           <Card tint style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <Text style={{ fontSize: 30 }}>🔥</Text>
@@ -230,6 +273,8 @@ export default function Bilan() {
           </>
         )}
 
+        {!leaning && <Button title="Comment parler de la charge à deux" onPress={() => router.push('/conseils')} variant="quiet" />}
+
         {recap && recap.total > 0 && (
           <>
             <SectionTitle>Votre mois de {new Date().toLocaleDateString('fr-FR', { month: 'long' })}</SectionTitle>
@@ -274,6 +319,8 @@ const styles = StyleSheet.create({
   heroSep: { color: 'rgba(16,23,43,0.45)', fontSize: 24 },
   heroText: { fontFamily: theme.bodyMedium, fontSize: 15, color: 'rgba(16,23,43,0.88)', textAlign: 'center', lineHeight: 22 },
   legend: { fontFamily: theme.body, fontSize: 13, color: theme.muted, textAlign: 'center', marginTop: 4 },
+  opener: { backgroundColor: theme.field, borderRadius: theme.radiusSm, borderWidth: 1, borderColor: theme.line, padding: 14 },
+  openerText: { fontFamily: theme.bodyMedium, fontSize: 15, color: theme.ink, lineHeight: 23 },
   cardTitle: { fontFamily: theme.display, fontSize: 19, color: theme.ink },
   sub: { fontFamily: theme.body, fontSize: 13, color: theme.muted },
   recap: { backgroundColor: theme.card, borderRadius: 28, borderWidth: 1, borderColor: theme.hairline, padding: 22, paddingTop: 28, gap: 8, alignItems: 'center', overflow: 'hidden' },
