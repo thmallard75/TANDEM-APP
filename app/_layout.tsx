@@ -11,9 +11,12 @@ import { useAppFonts } from '@/lib/fonts';
 import { theme } from '@/lib/theme';
 import { captureInviteFromUrl } from '@/lib/invite';
 import { Celebration } from '@/components/Celebration';
+import { setupPwaHead } from '@/lib/pwa';
+import { refreshPushSubscription } from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 captureInviteFromUrl();
+setupPwaHead();
 
 export default function RootLayout() {
   const fontsLoaded = useAppFonts();
@@ -30,7 +33,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (session === undefined) return;
-    if (session) load();
+    if (session) load().then(() => refreshPushSubscription());
     else reset();
   }, [session]);
 

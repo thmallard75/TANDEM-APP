@@ -9,6 +9,7 @@ import { getIcsConnector, removeIcs, saveIcsUrl, syncIcs, type IcsConnector } fr
 import { Avatar, Button, Card, Header, Input, P, Screen, SectionTitle } from '@/components/ui';
 import { theme } from '@/lib/theme';
 import { inviteLink } from '@/lib/invite';
+import { disablePush, enablePush, pushState, sendTestPush, type PushState } from '@/lib/push';
 import { pickAndUploadAvatar, removeAvatar } from '@/lib/avatar';
 
 export default function Foyer() {
@@ -22,6 +23,8 @@ export default function Foyer() {
   const [newPassword, setNewPassword] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [push, setPush] = useState<PushState>('unsupported');
+  const [pushBusy, setPushBusy] = useState(false);
   const [isGuest, setIsGuest] = useState(false);
 
   async function invite() {
@@ -45,6 +48,45 @@ export default function Foyer() {
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setIsGuest(!!data.user?.is_anonymous));
   }, []);
+
+  useEffect(() => {
+    setPush(pushState());
+  }, []);
+
+  async function turnPushOn() {
+    setPushBusy(true);
+    try {
+      const next = await enablePush();
+      setPush(next);
+      if (next === 'denied') alert('Notifications refusées', 'Réautorise-les dans les réglages du téléphone, rubrique Tandem.');
+    } catch (e: any) {
+      alert('Oups', e.message ?? 'Activation impossible pour le moment.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function turnPushOff() {
+    setPushBusy(true);
+    try {
+      await disablePush();
+      setPush(pushState());
+      alert('Rappels coupés', 'Cet appareil ne recevra plus de notifications de Tandem.');
+    } catch (e: any) {
+      alert('Oups', e.message ?? 'Réessaie dans un instant.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function testPush() {
+    try {
+      const n = await sendTestPush();
+      alert(n ? 'Envoyée' : 'Aucun appareil', n ? 'Elle arrive dans quelques secondes. Verrouille l\u2019écran pour la voir.' : 'Active d\u2019abord les rappels sur cet appareil.');
+    } catch (e: any) {
+      alert('Oups', e.message ?? 'Envoi impossible.');
+    }
+  }
 
   async function changePhoto() {
     if (!me) return;
@@ -184,6 +226,43 @@ export default function Foyer() {
             </Pressable>
           </View>
         </Card>
+
+        {Platform.OS === 'web' && (
+          <>
+            <SectionTitle>Rappels</SectionTitle>
+            <Card>
+              <View style={styles.row}>
+                <View style={[styles.iconBox, { backgroundColor: theme.primarySoft }]}>
+                  <Ionicons name="notifications" size={20} color={theme.mint} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name}>Notifications</Text>
+                  <Text style={styles.sub}>
+                    {push === 'granted'
+                      ? 'Activées sur cet appareil'
+                      : push === 'denied'
+                        ? 'Refusées : à réautoriser dans les réglages du téléphone'
+                        : push === 'needs-install'
+                          ? 'Disponibles une fois Tandem ajouté à l\u2019écran d\u2019accueil'
+                          : push === 'default'
+                            ? 'Le matin, un merci ou un conseil reçu, et le dimanche'
+                            : 'Pas disponibles dans ce navigateur'}
+                  </Text>
+                </View>
+              </View>
+              {push === 'default' && <Button title="Activer les rappels" onPress={turnPushOn} loading={pushBusy} />}
+              {push === 'needs-install' && (
+                <P muted>Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ». Ouvre ensuite Tandem depuis sa nouvelle icône et reviens ici.</P>
+              )}
+              {push === 'granted' && (
+                <>
+                  <Button title="Envoyer une notification de test" onPress={testPush} variant="ghost" />
+                  <Button title="Couper les rappels sur cet appareil" onPress={turnPushOff} loading={pushBusy} variant="quiet" />
+                </>
+              )}
+            </Card>
+          </>
+        )}
 
         <SectionTitle>Agendas</SectionTitle>
         <Card>

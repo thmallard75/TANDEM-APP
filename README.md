@@ -16,6 +16,7 @@ En ligne : https://tandem-app-3big.vercel.app (chaque push sur `main` redéploie
 | Bilan hebdo | Fonctionne : calcul SQL, cron dimanche 17:00 UTC, bouton « Voir le bilan maintenant ». |
 | Edge function `classify-task` | Déployée, appelle OpenAI. Sans secret `OPENAI_API_KEY`, elle rend la main au classement par mots-clés. |
 | Edge function `fetch-ics` | Déployée : lit l'agenda en ligne (lien iCal) du membre connecté. |
+| Notifications | Web Push : app installable (manifest + service worker), fonction `push`, envois planifiés par pg_cron (matin, dimanche) et sur merci / conseil. Clés VAPID générées et gardées côté base. |
 | Gmail | v1.1, après validation OAuth Google. |
 
 ## Activer l'IA (2 minutes, optionnel)

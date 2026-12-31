@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { partnerOf, useStore, type TipRequest } from '@/lib/store';
 import { submitVoiceNote } from '@/lib/voice';
 import { TaskCard } from '@/components/TaskCard';
+import { PushPrompt } from '@/components/PushPrompt';
 import { Avatar, Button, Card, Empty, Header, Input, P, Screen } from '@/components/ui';
 import { GRADIENT, theme } from '@/lib/theme';
 import type { Category, Task } from '@/lib/types';
@@ -61,6 +62,9 @@ export default function Today() {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [childFilter, setChildFilter] = useState<string | null>(null);
+  const [showLater, setShowLater] = useState(false);
+  const [showDone, setShowDone] = useState(false);
+  const [archiving, setArchiving] = useState(false);
 
   const nameOf = (id: string | null) => members.find((m) => m.id === id)?.display_name ?? '';
   const childName = (id: string | null) => children.find((c) => c.id === id)?.first_name;
@@ -72,11 +76,21 @@ export default function Today() {
     return Array.from(map.entries());
   }, [visible]);
 
-  const today = useMemo(
-    () => tasks.filter((t) => t.due_at && startOfDay(new Date(t.due_at)) === startOfDay(Date.now())),
-    [tasks],
-  );
-  const mine = tasks.filter((t) => t.owner_member_id === me?.id).length;
+  // L'écran s'ouvre sur l'essentiel : en retard, aujourd'hui, demain. Le reste est replié.
+  const NEAR = ['En retard', "Aujourd'hui", 'Demain'];
+  const near = sections.filter(([day]) => NEAR.includes(day)).sort((x, y) => NEAR.indexOf(x[0]) - NEAR.indexOf(y[0]));
+  const later = sections.filter(([day]) => !NEAR.includes(day));
+  const laterCount = later.reduce((n, [, list]) => n + list.length, 0);
+  const overdue = tasks.filter((t) => dayKey(t) === 'En retard').length;
+
+  async function freshStart() {
+    setArchiving(true);
+    const { data, error } = await supabase.rpc('archive_overdue_tasks');
+    setArchiving(false);
+    if (error) return alert('Oups', error.message);
+    celebrate(`${data ?? 0} tâche(s) archivée(s) : on repart léger 🌿`);
+    await load();
+  }
 
   async function send() {
     if (!text.trim() || !household || !me) return;
@@ -165,33 +179,15 @@ export default function Today() {
           <TipCard key={t.id} req={t} toName={nameOf(t.to_member_id)} onDone={load} />
         ))}
 
-        {today.length > 0 && (
+        <PushPrompt />
+
+        {overdue >= 3 && !childFilter && (
           <Card tint>
-            <Text style={styles.briefTitle}>☀️ Aujourd'hui</Text>
-            {today.slice(0, 5).map((t) => (
-              <View key={t.id} style={styles.briefRow}>
-                <Text style={styles.briefTime}>{timeOf(t.due_at!) ?? '·'}</Text>
-                <Text style={styles.briefText} numberOfLines={1}>{t.title}</Text>
-                <Text style={styles.briefWho}>
-                  {t.owner_member_id === me?.id ? 'toi' : t.owner_member_id ? nameOf(t.owner_member_id) : 'à décider'}
-                </Text>
-              </View>
-            ))}
-            {today.length > 5 && <Text style={styles.briefWho}>+ {today.length - 5} autre(s)</Text>}
+            <Text style={styles.briefTitle}>{overdue} tâches en retard</Text>
+            <Text style={styles.briefWho}>Pas grave. Archive-les d'un coup pour repartir sur une liste propre : elles ne compteront plus dans le bilan.</Text>
+            <Button title="Repartir de zéro" onPress={freshStart} loading={archiving} variant="ghost" />
           </Card>
         )}
-
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.statNum}>{tasks.length}</Text>
-            <Text style={styles.statLabel}>à venir pour l'équipe</Text>
-          </View>
-          <View style={styles.vline} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.statNum}>{mine}</Text>
-            <Text style={styles.statLabel}>que tu portes</Text>
-          </View>
-        </Card>
 
         {children.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -219,20 +215,47 @@ export default function Today() {
             text={childFilter ? 'Les tâches liées à cet enfant apparaîtront ici.' : 'Connecte ton agenda dans Foyer, ou dis-moi ce que tu viens de gérer avec le bouton en bas.'}
           />
         ) : (
-          sections.map(([day, list]) => (
-            <View key={day} style={{ gap: 10 }}>
-              <Text style={[styles.day, day === 'En retard' && { color: theme.accent }]}>{day}</Text>
-              {list.map((t) => (
-                <TaskCard key={t.id} task={t} members={members} meId={me?.id} childName={childName(t.child_id)} />
+          <>
+            {near.length === 0 && (
+              <Card tint>
+                <Text style={styles.briefTitle}>Rien aujourd'hui ni demain 🌿</Text>
+                <Text style={styles.briefWho}>La suite est juste en dessous quand tu veux y jeter un œil.</Text>
+              </Card>
+            )}
+            {near.map(([day, list]) => (
+              <View key={day} style={{ gap: 10 }}>
+                <Text style={[styles.day, day === 'En retard' && { color: theme.accent }]}>{day}</Text>
+                {list.map((t) => (
+                  <TaskCard key={t.id} task={t} members={members} meId={me?.id} childName={childName(t.child_id)} />
+                ))}
+              </View>
+            ))}
+            {laterCount > 0 && (
+              <Pressable onPress={() => setShowLater(!showLater)} style={styles.fold}>
+                <Text style={styles.foldText}>Plus tard · {laterCount}</Text>
+                <Ionicons name={showLater ? 'chevron-up' : 'chevron-down'} size={18} color={theme.muted} />
+              </Pressable>
+            )}
+            {showLater &&
+              later.map(([day, list]) => (
+                <View key={day} style={{ gap: 10 }}>
+                  <Text style={styles.day}>{day}</Text>
+                  {list.map((t) => (
+                    <TaskCard key={t.id} task={t} members={members} meId={me?.id} childName={childName(t.child_id)} />
+                  ))}
+                </View>
               ))}
-            </View>
-          ))
+          </>
         )}
 
         {recent.length > 0 && !childFilter && (
           <View style={{ gap: 10 }}>
-            <Text style={styles.day}>Fait cette semaine</Text>
-            <Text style={styles.briefWho}>Touche une ligne pour la rouvrir.</Text>
+            <Pressable onPress={() => setShowDone(!showDone)} style={styles.fold}>
+              <Text style={styles.foldText}>Fait cette semaine · {recent.length}</Text>
+              <Ionicons name={showDone ? 'chevron-up' : 'chevron-down'} size={18} color={theme.muted} />
+            </Pressable>
+            {showDone && <Text style={styles.briefWho}>Touche une ligne pour la rouvrir.</Text>}
+            {showDone && (
             <Card style={{ gap: 14 }}>
               {recent.map((t) => {
                 const by = t.done_by_member_id ?? t.owner_member_id;
@@ -259,6 +282,7 @@ export default function Today() {
                 );
               })}
             </Card>
+            )}
           </View>
         )}
       </ScrollView>
@@ -345,6 +369,8 @@ const styles = StyleSheet.create({
   kidDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: theme.peach, alignItems: 'center', justifyContent: 'center' },
   kidInitial: { fontFamily: theme.bodyBold, fontSize: 11, color: theme.onGradient },
   kidText: { fontFamily: theme.bodyMedium, fontSize: 14, color: theme.muted },
+  fold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16, borderRadius: theme.radiusSm, borderWidth: 1, borderColor: theme.line },
+  foldText: { fontFamily: theme.bodyMedium, fontSize: 15, color: theme.inkSoft },
   day: { fontFamily: theme.display, fontSize: 18, color: theme.ink, marginTop: 6, textTransform: 'capitalize' },
   doneOpen: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   doneRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
