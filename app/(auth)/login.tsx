@@ -129,6 +129,7 @@ export default function Login() {
           <Button title="Voir un exemple de semaine à deux" onPress={() => router.push('/demo')} variant="ghost" />
           <Button title="Tester sans compte" onPress={guest} loading={busy === 'guest'} variant="quiet" />
 
+          <Text style={[styles.foot, { fontSize: 20 }]}>💞</Text>
           <Text style={styles.foot}>Lecture seule sur tes agendas. Rien n'est modifié, rien n'est partagé.</Text>
         </ScrollView>
       </Screen>
@@ -137,7 +138,7 @@ export default function Login() {
 }
 
 const styles = StyleSheet.create({
-  mark: { width: 104, height: 104, borderRadius: 28, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(98,212,178,0.35)', shadowColor: theme.mint, shadowOpacity: 0.35, shadowRadius: 30, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
+  mark: { width: 104, height: 104, borderRadius: 28, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,143,163,0.35)', shadowColor: theme.mint, shadowOpacity: 0.35, shadowRadius: 30, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
   brand: { fontFamily: theme.display, fontSize: 40, color: theme.ink, letterSpacing: -1 },
   tagline: { fontFamily: theme.display, fontSize: 19, color: theme.inkSoft, textAlign: 'center', lineHeight: 27 },
   foot: { fontFamily: theme.body, fontSize: 13, color: theme.muted, textAlign: 'center', lineHeight: 19 },

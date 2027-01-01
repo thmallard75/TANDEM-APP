@@ -67,7 +67,7 @@ export function Button({
   variant?: Variant;
   icon?: ReactNode;
 }) {
-  const gradient = variant === 'primary' ? GRADIENT.me : variant === 'accent' ? GRADIENT.partner : null;
+  const gradient = variant === 'primary' || variant === 'accent' ? GRADIENT.love : null;
   const fg = gradient ? theme.onGradient : variant === 'ghost' ? theme.mint : theme.muted;
   const content = loading ? (
     <ActivityIndicator color={fg} />
@@ -92,7 +92,7 @@ export function Button({
         <View
           style={[
             styles.btn,
-            variant === 'ghost' && { backgroundColor: theme.primarySoft, borderWidth: 1, borderColor: 'rgba(98,212,178,0.28)' },
+            variant === 'ghost' && { backgroundColor: theme.primarySoft, borderWidth: 1, borderColor: 'rgba(255,143,163,0.28)' },
             variant === 'quiet' && { paddingVertical: 10 },
           ]}
         >
@@ -112,7 +112,7 @@ export function Input(props: TextInputProps & { label?: string }) {
   );
 }
 
-/** Photo de profil si elle existe, sinon l'initiale : dégradé turquoise pour toi, corail pour ton partenaire. */
+/** Photo de profil si elle existe, sinon l'initiale : dégradé rose pour toi, abricot pour ton ou ta partenaire. */
 export function Avatar({
   name,
   uri,
@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 20, gap: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginBottom: 4 },
   eyebrow: { fontFamily: theme.bodyMedium, fontSize: 13, color: theme.mint, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 4 },
-  title: { fontFamily: theme.display, fontSize: 34, color: theme.ink, letterSpacing: -0.6, lineHeight: 40 },
+  title: { fontFamily: theme.display, fontSize: 33, color: theme.ink, letterSpacing: -0.4, lineHeight: 40 },
   section: { fontFamily: theme.display, fontSize: 20, color: theme.ink, marginTop: 10 },
   p: { fontFamily: theme.body, fontSize: 16, color: theme.inkSoft, lineHeight: 24 },
   label: { fontFamily: theme.bodyMedium, fontSize: 13, color: theme.muted },

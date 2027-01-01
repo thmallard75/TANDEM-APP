@@ -44,7 +44,7 @@ export function BalanceCard({ onHelp }: { onHelp: () => void }) {
   const line =
     Math.abs(gap) <= 8
       ? target === 50
-        ? 'Vous êtes à l’équilibre en ce moment.'
+        ? 'Vous pédalez au même rythme. Beau tandem.'
         : 'Vous êtes sur la répartition que vous avez choisie.'
       : gap > 0
         ? 'Tu portes plus que prévu en ce moment.'
@@ -58,7 +58,7 @@ export function BalanceCard({ onHelp }: { onHelp: () => void }) {
   return (
     <Card>
       <Pressable onPress={() => router.push('/(tabs)/bilan')} style={{ gap: 10 }}>
-        <Text style={styles.title}>Votre équilibre en ce moment</Text>
+        <Text style={styles.title}>Vous deux, en ce moment 💞</Text>
         <View style={styles.bar}>
           <View style={[styles.barMe, { flex: Math.max(pct, 4) }]} />
           <View style={[styles.barThem, { flex: Math.max(100 - pct, 4) }]} />

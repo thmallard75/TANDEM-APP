@@ -22,7 +22,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: 'Semaine', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'today' : 'today-outline'} color={color} size={24} /> }}
+        options={{ title: 'Semaine', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'heart' : 'heart-outline'} color={color} size={24} /> }}
       />
       <Tabs.Screen
         name="bilan"

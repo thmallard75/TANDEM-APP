@@ -70,7 +70,7 @@ export function PushPrompt() {
 }
 
 const styles = StyleSheet.create({
-  card: { borderColor: 'rgba(98,212,178,0.35)' },
+  card: { borderColor: 'rgba(255,143,163,0.35)' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { flex: 1, fontFamily: theme.display, fontSize: 18, color: theme.ink },
   text: { fontFamily: theme.body, fontSize: 14, color: theme.inkSoft, lineHeight: 21 },

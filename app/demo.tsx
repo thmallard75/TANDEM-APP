@@ -36,7 +36,7 @@ export default function Demo() {
         <P muted>Voici ce que voit Sam en ouvrant Tandem un mardi matin. Tout est fictif.</P>
 
         <Card>
-          <Text style={styles.title}>Votre équilibre en ce moment</Text>
+          <Text style={styles.title}>Vous deux, en ce moment 💞</Text>
           <View style={styles.bar}>
             <View style={[styles.barMe, { flex: 42 }]} />
             <View style={[styles.barThem, { flex: 58 }]} />

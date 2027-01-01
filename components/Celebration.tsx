@@ -4,9 +4,9 @@ import * as Haptics from 'expo-haptics';
 import { useStore } from '@/lib/store';
 import { theme } from '@/lib/theme';
 
-const COLORS = ['#2098B8', '#62D4B2', '#F06880', '#F8A070', '#F5C451', '#F8F8F8'];
+const COLORS = ['#F06880', '#FF8FA3', '#F8A070', '#F5C451', '#FFD9E0', '#C39BE8'];
 
-/** Pluie de confettis + petit mot, déclenchée par useStore().celebrate(). */
+/** Pluie de petits cœurs + petit mot, déclenchée par useStore().celebrate(). */
 export function Celebration() {
   const message = useStore((s) => s.celebration);
   const clear = useStore((s) => s.clearCelebration);
@@ -17,7 +17,7 @@ export function Celebration() {
     () =>
       Array.from({ length: 34 }, (_, i) => ({
         left: Math.random() * 100,
-        size: 6 + Math.random() * 7,
+        size: 14 + Math.random() * 16,
         color: COLORS[i % COLORS.length],
         fall: 0.55 + Math.random() * 0.6,
         drift: (Math.random() - 0.5) * 140,
@@ -44,24 +44,24 @@ export function Celebration() {
   return (
     <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', overflow: 'hidden' }]}>
       {pieces.map((p, i) => (
-        <Animated.View
+        <Animated.Text
           key={i}
           style={{
             position: 'absolute',
-            top: -24,
+            top: -40,
             left: `${p.left}%`,
-            width: p.size,
-            height: p.round ? p.size : p.size * 1.7,
-            borderRadius: p.round ? p.size / 2 : 2,
-            backgroundColor: p.color,
+            fontSize: p.size,
+            color: p.color,
             opacity: progress.interpolate({ inputRange: [0, 0.75, 1], outputRange: [1, 1, 0] }),
             transform: [
               { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, height * p.fall] }) },
               { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, p.drift] }) },
-              { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${p.spin}deg`] }) },
+              { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${p.spin / 6}deg`] }) },
             ],
           }}
-        />
+        >
+          ♥
+        </Animated.Text>
       ))}
       <Animated.View
         style={[
@@ -82,6 +82,6 @@ export function Celebration() {
 
 const styles = StyleSheet.create({
   toastWrap: { position: 'absolute', left: 0, right: 0, top: '38%', alignItems: 'center', paddingHorizontal: 24 },
-  toast: { backgroundColor: theme.cardTint, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 22, borderWidth: 1, borderColor: 'rgba(98,212,178,0.4)', ...theme.shadow },
+  toast: { backgroundColor: theme.cardTint, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 22, borderWidth: 1, borderColor: 'rgba(255,143,163,0.4)', ...theme.shadow },
   toastText: { fontFamily: theme.display, fontSize: 18, color: theme.ink, textAlign: 'center' },
 });

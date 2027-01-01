@@ -127,7 +127,7 @@ export default function Today() {
   async function thank(taskId: string) {
     const { error } = await supabase.rpc('say_thanks', { p_task_id: taskId });
     if (error) return alert('Oups', error.message);
-    celebrate('Merci envoyé 🙏');
+    celebrate('Merci envoyé 💛');
     await load();
   }
 
@@ -146,18 +146,27 @@ export default function Today() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120, gap: 16 }} showsVerticalScrollIndicator={false}>
         <Header
           eyebrow={`${greeting()}, ${me?.display_name ?? ''}`}
-          title="Cette semaine"
+          title={partner ? 'Votre semaine à deux' : 'Ta semaine'}
           right={
-            <View style={{ flexDirection: 'row' }}>
-              {me && <Avatar name={me.display_name} uri={me.avatar_url} size={36} />}
-              {partner && <View style={{ marginLeft: -10 }}><Avatar name={partner.display_name} uri={partner.avatar_url} size={36} tone="sand" /></View>}
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              {me && <Avatar name={me.display_name} uri={me.avatar_url} size={40} />}
+              {partner && (
+                <>
+                  <View style={styles.heartBadge}>
+                    <Text style={{ fontSize: 13 }}>❤️</Text>
+                  </View>
+                  <View style={{ marginLeft: -9 }}>
+                    <Avatar name={partner.display_name} uri={partner.avatar_url} size={40} tone="sand" />
+                  </View>
+                </>
+              )}
             </View>
           }
         />
 
         {thanksIn.map((t) => (
           <LinearGradient key={t.id} colors={GRADIENT.partner} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.thanks}>
-            <Text style={{ fontSize: 30 }}>🙏</Text>
+            <Text style={{ fontSize: 30 }}>💛</Text>
             <View style={{ flex: 1 }}>
               <Text style={styles.thanksTitle}>{nameOf(t.from_member_id)} te dit merci</Text>
               <Text style={styles.thanksText} numberOfLines={2}>pour « {t.title} »</Text>
@@ -330,7 +339,7 @@ export default function Today() {
 
       <View style={styles.fabRow}>
         <Pressable onPress={() => setAdding(true)} style={({ pressed }) => [styles.fabShadow, pressed && { transform: [{ scale: 0.97 }] }]}>
-          <LinearGradient colors={GRADIENT.me} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fab}>
+          <LinearGradient colors={GRADIENT.love} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fab}>
             <Ionicons name="add" size={22} color={theme.onGradient} />
             <Text style={styles.fabText}>À faire</Text>
           </LinearGradient>
@@ -429,11 +438,12 @@ const styles = StyleSheet.create({
   thankBtn: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.accentSoft, borderWidth: 1, borderColor: 'rgba(240,104,128,0.4)' },
   thankText: { fontFamily: theme.bodyBold, fontSize: 13, color: theme.peach },
   thanked: { fontFamily: theme.body, fontSize: 12, color: theme.muted },
+  heartBadge: { width: 24, height: 24, borderRadius: 12, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center', marginLeft: -9, zIndex: 2 },
   viewTabs: { flexDirection: 'row', backgroundColor: theme.card, borderRadius: 999, padding: 4 },
   viewTab: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
   viewTabOn: { backgroundColor: theme.cardTint },
   fabRow: { position: 'absolute', bottom: 20, alignSelf: 'center', flexDirection: 'row', gap: 10, alignItems: 'center' },
-  fabSecond: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 15, paddingHorizontal: 20, borderRadius: 999, backgroundColor: theme.card, borderWidth: 1, borderColor: 'rgba(98,212,178,0.35)' },
+  fabSecond: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 15, paddingHorizontal: 20, borderRadius: 999, backgroundColor: theme.card, borderWidth: 1, borderColor: 'rgba(255,143,163,0.35)' },
   fabShadow: {
     borderRadius: 999,
     shadowColor: theme.mint,

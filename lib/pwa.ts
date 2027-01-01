@@ -19,5 +19,5 @@ export function setupPwaHead() {
   add('meta', { name: 'mobile-web-app-capable', content: 'yes' });
   add('meta', { name: 'apple-mobile-web-app-title', content: 'Tandem' });
   add('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' });
-  add('meta', { name: 'theme-color', content: '#182038' });
+  add('meta', { name: 'theme-color', content: '#221A33' });
 }

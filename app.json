@@ -23,7 +23,7 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#182038"
+        "backgroundColor": "#221A33"
       }
     },
     "plugins": [
@@ -62,15 +62,15 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "cover",
-      "backgroundColor": "#182038"
+      "backgroundColor": "#221A33"
     },
     "web": {
       "favicon": "./assets/icon.png",
       "bundler": "metro",
       "output": "single",
-      "backgroundColor": "#182038",
-      "themeColor": "#182038"
+      "backgroundColor": "#221A33",
+      "themeColor": "#221A33"
     },
-    "backgroundColor": "#182038"
+    "backgroundColor": "#221A33"
   }
 }
