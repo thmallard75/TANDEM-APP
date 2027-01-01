@@ -10,6 +10,7 @@ import { ScoreBar } from '@/components/ScoreBar';
 import { Avatar, Button, Card, Empty, Header, P, Pill, Screen, SectionTitle } from '@/components/ui';
 import { CATEGORY_STYLE, GRADIENT, theme } from '@/lib/theme';
 import type { Category, WeeklyReport } from '@/lib/types';
+import { shareInvite } from '@/lib/invite';
 
 const CATEGORIES: Category[] = ['sante', 'ecole', 'logistique', 'maison', 'social', 'admin'];
 
@@ -102,7 +103,7 @@ export default function Bilan() {
       `Notre mois de ${month} sur Tandem 🚲\n` +
       `${recap.total} choses gérées à deux` +
       (recap.top ? `, surtout côté ${CATEGORY_STYLE[recap.top].label.toLowerCase()}` : '') +
-      `.\nOn voit enfin qui porte quoi : https://tandem-app-3big.vercel.app`;
+      `.\nMoins de charge mentale, plus de temps ensemble : https://tandem-app-3big.vercel.app`;
     if (Platform.OS === 'web') {
       await navigator.clipboard?.writeText(message);
       return alert('Récap copié', 'Colle-le où tu veux.');
@@ -110,14 +111,7 @@ export default function Bilan() {
     await Share.share({ message });
   }
 
-  if (!partner) {
-    return (
-      <Screen>
-        <Header eyebrow="Bilan" title="L'équipe à deux" />
-        <Empty emoji="🤝" title="Le bilan se lit à deux" text="Invite ton partenaire depuis l'onglet Foyer : la météo du foyer apparaît dès qu'il ou elle a rejoint." />
-      </Screen>
-    );
-  }
+  if (!partner) return <SoloBilan />;
 
   if (!reports) {
     return (
@@ -331,3 +325,59 @@ const styles = StyleSheet.create({
   recapCell: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   recapSmall: { fontFamily: theme.display, fontSize: 20, color: theme.ink },
 });
+
+/** Tant qu'on est seul dans le foyer : ce que je porte, moi, en attendant de comparer à deux. */
+function SoloBilan() {
+  const { household, me, tasks, recent } = useStore();
+  const mine = tasks.filter((t) => t.owner_member_id === me?.id);
+  const undecided = tasks.filter((t) => !t.owner_member_id).length;
+  const done = recent.filter((t) => (t.done_by_member_id ?? t.owner_member_id) === me?.id).length;
+  const byCat = (Object.keys(CATEGORY_STYLE) as Category[])
+    .map((c) => ({ c, n: mine.filter((t) => t.category === c).length }))
+    .filter((x) => x.n > 0)
+    .sort((x, y) => y.n - x.n);
+  const max = Math.max(1, ...byCat.map((x) => x.n));
+
+  return (
+    <Screen style={{ paddingHorizontal: 0 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, gap: 16 }} showsVerticalScrollIndicator={false}>
+        <Header eyebrow="Bilan" title="Ce que tu portes" />
+        <Card tint>
+          <Text style={{ fontFamily: theme.display, fontSize: 40, color: theme.ink }}>{mine.length}</Text>
+          <Text style={{ fontFamily: theme.bodyMedium, fontSize: 15, color: theme.inkSoft }}>
+            tâche{mine.length > 1 ? 's' : ''} en tête en ce moment
+          </Text>
+          <P muted>
+            {done} faite{done > 1 ? 's' : ''} ces 7 derniers jours{undecided > 0 ? ` · ${undecided} sans personne pour la porter` : ''}.
+          </P>
+        </Card>
+
+        {byCat.length > 0 ? (
+          <Card>
+            {byCat.map(({ c, n }) => (
+              <View key={c} style={{ gap: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ fontFamily: theme.bodyMedium, fontSize: 14, color: theme.ink }}>
+                    {CATEGORY_STYLE[c].emoji} {CATEGORY_STYLE[c].label}
+                  </Text>
+                  <Text style={{ fontFamily: theme.bodyMedium, fontSize: 14, color: theme.inkSoft }}>{n}</Text>
+                </View>
+                <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.line }}>
+                  <View style={{ height: 8, borderRadius: 4, width: `${Math.round((n / max) * 100)}%`, backgroundColor: theme.mint }} />
+                </View>
+              </View>
+            ))}
+          </Card>
+        ) : (
+          <P muted>Ajoute ce qu'il faut prévoir avec « À faire » sur l'écran Semaine : ton bilan se remplit tout seul.</P>
+        )}
+
+        <Card>
+          <Text style={{ fontFamily: theme.display, fontSize: 18, color: theme.ink }}>🤝 À deux, ça devient une météo du foyer</Text>
+          <P muted>Dès que ton ou ta partenaire rejoint le foyer, tu vois qui porte quoi et Tandem propose des relais.</P>
+          {household && <Button title="Envoyer l'invitation" onPress={() => shareInvite(household.invite_code)} variant="ghost" />}
+        </Card>
+      </ScrollView>
+    </Screen>
+  );
+}

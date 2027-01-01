@@ -94,8 +94,8 @@ export default function Login() {
             </View>
             <Text style={styles.brand}>Tandem</Text>
             <Text style={styles.tagline}>
-              Vois enfin qui porte quoi.{'\n'}
-              <Text style={{ color: theme.mint }}>Rééquilibre en un geste.</Text>
+              Moins de charge mentale.{'\n'}
+              <Text style={{ color: theme.mint }}>Plus de temps ensemble.</Text>
             </Text>
           </View>
 

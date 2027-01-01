@@ -9,7 +9,7 @@ import { syncDeviceCalendars } from '@/lib/calendar';
 import { getIcsConnector, removeIcs, saveIcsUrl, syncIcs, type IcsConnector } from '@/lib/ics';
 import { Avatar, Button, Card, Header, Input, P, Screen, SectionTitle } from '@/components/ui';
 import { theme } from '@/lib/theme';
-import { inviteLink } from '@/lib/invite';
+import { shareInvite } from '@/lib/invite';
 import { feedLinks } from '@/lib/feed';
 import { disablePush, enablePush, pushState, sendTestPush, type PushState } from '@/lib/push';
 import { pickAndUploadAvatar, removeAvatar } from '@/lib/avatar';
@@ -34,13 +34,7 @@ export default function Foyer() {
   const [opinionBusy, setOpinionBusy] = useState(false);
 
   async function invite() {
-    if (!household) return;
-    const message = `Rejoins notre foyer sur Tandem 😉\n\n1. Ouvre ce lien : ${inviteLink(household.invite_code)}\n2. Crée ton compte (email + mot de passe)\n3. Mets ton prénom et touche « Rejoindre le foyer » : le code est déjà rempli.\n\nSi on te le demande, le code est ${household.invite_code}`;
-    if (Platform.OS === 'web') {
-      await navigator.clipboard?.writeText(message);
-      return alert('Invitation copiée', 'Colle-la dans WhatsApp ou un SMS : elle contient le lien et les 3 étapes.');
-    }
-    await Share.share({ message });
+    if (household) await shareInvite(household.invite_code);
   }
 
   // Abonnement au calendrier Tandem depuis le calendrier Apple (iPhone, Mac).

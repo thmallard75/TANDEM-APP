@@ -106,6 +106,15 @@ export default function TaskScreen() {
         <Pill bg={cat.bg} fg={cat.fg}>{cat.label}</Pill>
         <Text style={styles.title}>{task.title}</Text>
         <Text style={styles.when}>{isDone ? 'Fait ✓' : task.due_at ? formatDue(task.due_at) : 'Pas encore de date'}</Text>
+        <Text style={{ fontFamily: theme.body, fontSize: 13, color: theme.muted }}>
+          {task.source === 'calendar'
+            ? 'Lue dans un agenda connecté.'
+            : task.source === 'library'
+              ? 'Suggestion de Tandem : une tâche de saison que beaucoup de familles oublient. Si elle ne vous concerne pas, écarte-la en bas de page.'
+              : task.source === 'mail'
+                ? 'Repérée dans un mail.'
+                : 'Ajoutée à la main.'}
+        </Text>
 
         {!isDone && (
           <Card>
@@ -207,7 +216,7 @@ export default function TaskScreen() {
           ) : (
             <Button title="C'est fait ✓" onPress={done} variant={isMine ? 'primary' : 'ghost'} />
           )}
-          <Button title={isDone ? 'Supprimer de la liste' : 'Pas une tâche familiale'} onPress={dismiss} variant="quiet" />
+          <Button title={isDone ? 'Supprimer de la liste' : task.source === 'library' ? 'Écarter cette suggestion' : 'Pas une tâche familiale'} onPress={dismiss} variant="quiet" />
         </View>
       </ScrollView>
     </Screen>

@@ -1,4 +1,5 @@
-import { Platform } from 'react-native';
+import { Platform, Share } from 'react-native';
+import { alert } from './alert';
 
 const KEY = 'tandem_invite_code';
 const SITE = 'https://tandem-app-3big.vercel.app';
@@ -32,4 +33,14 @@ export function clearInvite() {
   try {
     window.localStorage.removeItem(KEY);
   } catch {}
+}
+
+/** Copie (web) ou partage (mobile) le message d'invitation avec le lien et les étapes. */
+export async function shareInvite(code: string) {
+  const message = `Rejoins notre foyer sur Tandem 😉\n\n1. Ouvre ce lien : ${inviteLink(code)}\n2. Crée ton compte (email + mot de passe)\n3. Mets ton prénom et touche « Rejoindre le foyer » : le code est déjà rempli.\n\nSi on te le demande, le code est ${code}`;
+  if (Platform.OS === 'web') {
+    await navigator.clipboard?.writeText(message);
+    return alert('Invitation copiée', 'Colle-la dans WhatsApp ou un SMS : elle contient le lien et les 3 étapes.');
+  }
+  await Share.share({ message });
 }

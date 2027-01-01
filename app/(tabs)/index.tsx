@@ -10,6 +10,8 @@ import { submitVoiceNote } from '@/lib/voice';
 import { TaskCard } from '@/components/TaskCard';
 import { PushPrompt } from '@/components/PushPrompt';
 import { RelayCard } from '@/components/RelayCard';
+import { AddTodoSheet } from '@/components/AddTodoSheet';
+import { shareInvite } from '@/lib/invite';
 import { Avatar, Button, Card, Empty, Header, Input, P, Screen } from '@/components/ui';
 import { GRADIENT, theme } from '@/lib/theme';
 import type { Category, Task } from '@/lib/types';
@@ -60,6 +62,7 @@ export default function Today() {
   const { tasks, recent, members, children, me, household, thanksIn, thankedTaskIds, tipRequests, tipsIn, load, celebrate } = useStore();
   const partner = partnerOf(me, members);
   const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [childFilter, setChildFilter] = useState<string | null>(null);
@@ -180,7 +183,15 @@ export default function Today() {
           <TipCard key={t.id} req={t} toName={nameOf(t.to_member_id)} onDone={load} />
         ))}
 
-        <PushPrompt />
+        {!partner && household && members.length > 0 && (
+          <Card tint>
+            <Text style={styles.briefTitle}>🚲 Tandem se joue à deux</Text>
+            <Text style={styles.briefWho}>Invite ton ou ta partenaire : c'est à deux que l'app montre qui porte quoi et propose des relais.</Text>
+            <Button title="Envoyer l'invitation" onPress={() => shareInvite(household.invite_code)} variant="ghost" />
+          </Card>
+        )}
+
+        {(recent.length > 0 || tasks.length >= 3) && <PushPrompt />}
 
         {!childFilter && <RelayCard />}
 
@@ -215,7 +226,7 @@ export default function Today() {
           <Empty
             emoji="🌿"
             title={childFilter ? `Rien de prévu pour ${childName(childFilter)}` : "Rien dans la tête pour l'instant"}
-            text={childFilter ? 'Les tâches liées à cet enfant apparaîtront ici.' : 'Connecte ton agenda dans Foyer, ou dis-moi ce que tu viens de gérer avec le bouton en bas.'}
+            text={childFilter ? 'Les tâches liées à cet enfant apparaîtront ici.' : 'Commence par « À faire » en bas : note ce qu’il faut prévoir cette semaine. Tu peux aussi connecter ton agenda dans Foyer.'}
           />
         ) : (
           <>
@@ -290,12 +301,20 @@ export default function Today() {
         )}
       </ScrollView>
 
-      <Pressable onPress={() => setOpen(true)} style={({ pressed }) => [styles.fabWrap, pressed && { transform: [{ scale: 0.97 }] }]}>
-        <LinearGradient colors={GRADIENT.me} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fab}>
-          <Ionicons name="add" size={22} color={theme.onGradient} />
-          <Text style={styles.fabText}>J'ai géré…</Text>
-        </LinearGradient>
-      </Pressable>
+      <View style={styles.fabRow}>
+        <Pressable onPress={() => setAdding(true)} style={({ pressed }) => [styles.fabShadow, pressed && { transform: [{ scale: 0.97 }] }]}>
+          <LinearGradient colors={GRADIENT.me} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fab}>
+            <Ionicons name="add" size={22} color={theme.onGradient} />
+            <Text style={styles.fabText}>À faire</Text>
+          </LinearGradient>
+        </Pressable>
+        <Pressable onPress={() => setOpen(true)} style={({ pressed }) => [styles.fabSecond, pressed && { transform: [{ scale: 0.97 }] }]}>
+          <Ionicons name="checkmark" size={20} color={theme.mint} />
+          <Text style={[styles.fabText, { color: theme.mint }]}>J'ai géré</Text>
+        </Pressable>
+      </View>
+
+      <AddTodoSheet visible={adding} onClose={() => setAdding(false)} />
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
@@ -382,10 +401,9 @@ const styles = StyleSheet.create({
   thankBtn: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.accentSoft, borderWidth: 1, borderColor: 'rgba(240,104,128,0.4)' },
   thankText: { fontFamily: theme.bodyBold, fontSize: 13, color: theme.peach },
   thanked: { fontFamily: theme.body, fontSize: 12, color: theme.muted },
-  fabWrap: {
-    position: 'absolute',
-    bottom: 20,
-    alignSelf: 'center',
+  fabRow: { position: 'absolute', bottom: 20, alignSelf: 'center', flexDirection: 'row', gap: 10, alignItems: 'center' },
+  fabSecond: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 15, paddingHorizontal: 20, borderRadius: 999, backgroundColor: theme.card, borderWidth: 1, borderColor: 'rgba(98,212,178,0.35)' },
+  fabShadow: {
     borderRadius: 999,
     shadowColor: theme.mint,
     shadowOpacity: 0.45,
