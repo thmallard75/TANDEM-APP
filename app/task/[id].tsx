@@ -135,6 +135,9 @@ export default function TaskScreen() {
 
         <Card>
           <Text style={styles.label}>Qui porte cette tâche ?</Text>
+          <Text style={{ fontFamily: theme.body, fontSize: 13, color: theme.muted, marginBottom: 4 }}>
+            La porter, c'est s'en occuper en entier : y penser, décider et la faire, sans attendre qu'on le rappelle.
+          </Text>
           <View style={styles.chips}>
             {members.map((m) => {
               const on = m.id === task.owner_member_id;

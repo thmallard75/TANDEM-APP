@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
@@ -36,6 +36,26 @@ export default function RootLayout() {
     if (session) load().then(() => refreshPushSubscription());
     else reset();
   }, [session]);
+
+  // Ce que l'autre vient de faire doit apparaître sans rien toucher : on recharge
+  // quand l'app revient au premier plan, puis toutes les 90 secondes tant qu'elle est ouverte.
+  useEffect(() => {
+    if (!session) return;
+    let last = Date.now();
+    const refresh = (minGap: number) => {
+      if (AppState.currentState !== 'active' || Date.now() - last < minGap) return;
+      last = Date.now();
+      load().catch(() => {});
+    };
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh(15000);
+    });
+    const timer = setInterval(() => refresh(80000), 90000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [session?.user?.id]);
 
   useEffect(() => {
     if (session === undefined || loading || !fontsLoaded) return;

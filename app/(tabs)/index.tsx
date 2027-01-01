@@ -9,6 +9,7 @@ import { partnerOf, useStore, type TipRequest } from '@/lib/store';
 import { submitVoiceNote } from '@/lib/voice';
 import { TaskCard } from '@/components/TaskCard';
 import { PushPrompt } from '@/components/PushPrompt';
+import { RelayCard } from '@/components/RelayCard';
 import { Avatar, Button, Card, Empty, Header, Input, P, Screen } from '@/components/ui';
 import { GRADIENT, theme } from '@/lib/theme';
 import type { Category, Task } from '@/lib/types';
@@ -180,6 +181,8 @@ export default function Today() {
         ))}
 
         <PushPrompt />
+
+        {!childFilter && <RelayCard />}
 
         {overdue >= 3 && !childFilter && (
           <Card tint>
