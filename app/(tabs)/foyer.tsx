@@ -2,6 +2,7 @@ import { alert } from '@/lib/alert';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { partnerOf, useStore } from '@/lib/store';
 import { syncDeviceCalendars } from '@/lib/calendar';
@@ -28,6 +29,9 @@ export default function Foyer() {
   const [push, setPush] = useState<PushState>('unsupported');
   const [pushBusy, setPushBusy] = useState(false);
   const [isGuest, setIsGuest] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [opinion, setOpinion] = useState('');
+  const [opinionBusy, setOpinionBusy] = useState(false);
 
   async function invite() {
     if (!household) return;
@@ -76,6 +80,16 @@ export default function Foyer() {
     }
   }
 
+  async function sendOpinion() {
+    if (opinion.trim().length < 3) return;
+    setOpinionBusy(true);
+    const { error } = await supabase.rpc('send_feedback', { p_message: opinion.trim() });
+    setOpinionBusy(false);
+    if (error) return alert('Oups', error.message);
+    setOpinion('');
+    alert('Merci !', 'Ton avis est bien arrivé. C’est lui qui décide de la suite de Tandem.');
+  }
+
   async function addChild() {
     if (!childName.trim() || !household) return;
     const { error } = await supabase.from('children').insert({ household_id: household.id, first_name: childName.trim() });
@@ -86,6 +100,7 @@ export default function Foyer() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setIsGuest(!!data.user?.is_anonymous));
+    supabase.rpc('is_admin').then(({ data }) => setIsAdmin(data === true));
   }, []);
 
   useEffect(() => {
@@ -392,6 +407,22 @@ export default function Foyer() {
             </Card>
           </>
         )}
+
+        <SectionTitle>Donner mon avis</SectionTitle>
+        <Card>
+          <P muted>Ce qui te plaît, ce qui te gêne, ce qui manque : tout est lu, et c'est ce qui décide des prochaines évolutions.</P>
+          <Input
+            placeholder="Par exemple : j'aimerais pouvoir…"
+            value={opinion}
+            onChangeText={setOpinion}
+            multiline
+            maxLength={2000}
+            style={{ minHeight: 90, textAlignVertical: 'top' }}
+          />
+          <Button title="Envoyer mon avis" onPress={sendOpinion} loading={opinionBusy} variant="ghost" />
+        </Card>
+
+        {isAdmin && <Button title="Pilotage du test" onPress={() => router.push('/pilotage')} variant="ghost" />}
 
         <Button title="Se déconnecter" onPress={() => supabase.auth.signOut()} variant="quiet" />
       </ScrollView>
