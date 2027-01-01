@@ -11,6 +11,7 @@ import { Avatar, Button, Card, Empty, Header, P, Pill, Screen, SectionTitle } fr
 import { CATEGORY_STYLE, GRADIENT, theme } from '@/lib/theme';
 import type { Category, WeeklyReport } from '@/lib/types';
 import { shareInvite } from '@/lib/invite';
+import { againstTarget, targetFor } from '@/lib/balance';
 
 const CATEGORIES: Category[] = ['sante', 'ecole', 'logistique', 'maison', 'social', 'admin'];
 
@@ -79,6 +80,12 @@ export default function Bilan() {
     }
   }
 
+  async function chooseTarget(pct: number) {
+    const { error } = await supabase.rpc('set_target', { p_my_pct: pct });
+    if (error) return alert('Oups', error.message);
+    await load();
+  }
+
   async function accept(taskId: string) {
     const { error } = await supabase.rpc('accept_transfer', { p_task_id: taskId });
     if (error) return alert('Oups', error.message);
@@ -134,13 +141,16 @@ export default function Bilan() {
   }
 
   const pctMe = share(report, me!.id, partner.id);
-  const w = weather(pctMe);
+  // L'équilibre se lit par rapport à la répartition que le couple a choisie (50/50 par défaut).
+  const target = targetFor(household, me!.id);
+  const pctAdj = pctMe === null ? null : againstTarget(pctMe, target);
+  const w = weather(pctAdj);
   // Le côté le plus chargé descend : à gauche (moi) = rotation négative.
-  const tilt = pctMe === null ? 0 : Math.max(-14, Math.min(14, (50 - pctMe) * 0.45));
+  const tilt = pctAdj === null ? 0 : Math.max(-14, Math.min(14, (50 - pctAdj) * 0.45));
 
   // Quand le tandem penche : une phrase toute prête, formulée sans reproche, selon le côté où l'on se trouve.
-  const leaning = pctMe !== null && Math.max(pctMe, 100 - pctMe) > 60;
-  const iCarryMore = pctMe !== null && pctMe > 50;
+  const leaning = pctAdj !== null && Math.max(pctAdj, 100 - pctAdj) > 60;
+  const iCarryMore = pctAdj !== null && pctAdj > 50;
   const heavyCat = CATEGORIES.map((c) => {
     const mine = report.scores.by_category?.[c]?.[me!.id] ?? 0;
     const theirs = report.scores.by_category?.[c]?.[partner.id] ?? 0;
@@ -243,6 +253,29 @@ export default function Bilan() {
           <Text style={styles.legend}>
             <Text style={{ color: theme.mint }}>●</Text> {me!.display_name}   <Text style={{ color: theme.peach }}>●</Text> {partner.display_name}
           </Text>
+        </Card>
+
+        <Card>
+          <Text style={styles.cardTitle}>🎯 Votre répartition visée</Text>
+          <P muted style={{ fontSize: 14 }}>
+            Le 50/50 n'est pas une obligation : temps de travail, trajets, fatigue… Choisissez ensemble ce qui est juste pour vous. La météo se lit par rapport à ce choix.
+          </P>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {[30, 40, 50, 60, 70].map((v) => {
+              const on = target === v;
+              return (
+                <Pressable
+                  key={v}
+                  onPress={() => chooseTarget(v)}
+                  style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1.5, borderColor: on ? theme.mint : theme.line, backgroundColor: on ? theme.primarySoft : 'transparent' }}
+                >
+                  <Text style={{ fontFamily: theme.bodyMedium, fontSize: 14, color: on ? theme.ink : theme.muted }}>
+                    {v === 50 ? '50 / 50' : `Toi ${v} · ${partner.display_name} ${100 - v}`}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </Card>
 
         {report.suggestions.length > 0 && (

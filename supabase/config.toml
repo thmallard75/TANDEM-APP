@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.sync-agendas]
 verify_jwt = false
+
+[functions.parse-todos]
+verify_jwt = true

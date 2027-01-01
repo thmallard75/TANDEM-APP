@@ -31,6 +31,10 @@ export interface Household {
   id: string;
   name: string;
   invite_code: string;
+  /** Zone de vacances scolaires (A, B ou C), si renseignée. */
+  school_zone: 'A' | 'B' | 'C' | null;
+  /** Répartition visée, choisie à deux : { id du membre : part en % }. Absent = 50/50. */
+  target: Record<string, number> | null;
 }
 
 export interface Member {
@@ -46,6 +50,8 @@ export interface Child {
   household_id: string;
   first_name: string;
   birth_year: number | null;
+  /** Garde alternée : présent toujours, les semaines paires ou les semaines impaires. */
+  custody: 'always' | 'even' | 'odd';
 }
 
 export interface Task {
@@ -65,7 +71,25 @@ export interface Task {
   /** Poids : 1 légère, 2 moyenne, 3 lourde. Multiplie les points du bilan. */
   size: 1 | 2 | 3;
   size_set_by_member_id: string | null;
+  /** Tâche récurrente : la suivante se crée quand on coche celle-ci. */
+  repeat: Repeat | null;
 }
+
+export type Repeat = 'weekly' | 'biweekly' | 'monthly';
+export const REPEATS: { value: Repeat | null; label: string }[] = [
+  { value: null, label: 'Une fois' },
+  { value: 'weekly', label: 'Chaque semaine' },
+  { value: 'biweekly', label: 'Toutes les 2 semaines' },
+  { value: 'monthly', label: 'Chaque mois' },
+];
+
+export type Mood = 'great' | 'ok' | 'tired' | 'overwhelmed';
+export const MOODS: { value: Mood; emoji: string; label: string }[] = [
+  { value: 'great', emoji: '😍', label: 'En forme' },
+  { value: 'ok', emoji: '🙂', label: 'Ça va' },
+  { value: 'tired', emoji: '😐', label: 'Fatigué·e' },
+  { value: 'overwhelmed', emoji: '😩', label: 'Débordé·e' },
+];
 
 export const SIZES: { value: 1 | 2 | 3; label: string; emoji: string }[] = [
   { value: 1, label: 'Légère', emoji: '🪶' },

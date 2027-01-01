@@ -11,6 +11,8 @@ import { TaskCard } from '@/components/TaskCard';
 import { PushPrompt } from '@/components/PushPrompt';
 import { RelayCard } from '@/components/RelayCard';
 import { AddTodoSheet } from '@/components/AddTodoSheet';
+import { BalanceCard, HabitCard, HelpCard, HelpSheet, MoodRow } from '@/components/HomeCards';
+import { WeekView } from '@/components/WeekView';
 import { shareInvite } from '@/lib/invite';
 import { Avatar, Button, Card, Empty, Header, Input, P, Screen } from '@/components/ui';
 import { GRADIENT, theme } from '@/lib/theme';
@@ -59,10 +61,12 @@ const timeOf = (iso: string) => {
 };
 
 export default function Today() {
-  const { tasks, recent, members, children, me, household, thanksIn, thankedTaskIds, tipRequests, tipsIn, load, celebrate } = useStore();
+  const { tasks, recent, members, children, me, household, thanksIn, thankedTaskIds, tipRequests, tipsIn, helps, load, celebrate } = useStore();
   const partner = partnerOf(me, members);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [helping, setHelping] = useState(false);
+  const [view, setView] = useState<'list' | 'week'>('list');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [childFilter, setChildFilter] = useState<string | null>(null);
@@ -179,6 +183,12 @@ export default function Today() {
           </Card>
         ))}
 
+        {helps.map((h) => (
+          <HelpCard key={h.id} help={h} />
+        ))}
+
+        {!childFilter && <BalanceCard onHelp={() => setHelping(true)} />}
+
         {tipRequests.map((t) => (
           <TipCard key={t.id} req={t} toName={nameOf(t.to_member_id)} onDone={load} />
         ))}
@@ -195,6 +205,18 @@ export default function Today() {
 
         {!childFilter && <RelayCard />}
 
+        {!childFilter && (recent.length > 0 || tasks.length > 0) && <MoodRow onOverwhelmed={() => setHelping(true)} />}
+
+        {!childFilter && <HabitCard />}
+
+        <View style={styles.viewTabs}>
+          {(['list', 'week'] as const).map((v) => (
+            <Pressable key={v} onPress={() => setView(v)} style={[styles.viewTab, view === v && styles.viewTabOn]}>
+              <Text style={[styles.kidText, view === v && { color: theme.ink }]}>{v === 'list' ? 'Liste' : 'Semaine'}</Text>
+            </Pressable>
+          ))}
+        </View>
+
         {overdue >= 3 && !childFilter && (
           <Card tint>
             <Text style={styles.briefTitle}>{overdue} tâches en retard</Text>
@@ -203,7 +225,9 @@ export default function Today() {
           </Card>
         )}
 
-        {children.length > 0 && (
+        {view === 'week' && <WeekView />}
+
+        {view === 'list' && children.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Pressable onPress={() => setChildFilter(null)} style={[styles.kid, !childFilter && styles.kidOn]}>
               <Text style={[styles.kidText, !childFilter && { color: theme.ink }]}>Tout le monde</Text>
@@ -222,12 +246,15 @@ export default function Today() {
           </ScrollView>
         )}
 
-        {visible.length === 0 ? (
+        {view === 'week' ? null : visible.length === 0 ? (
+          <>
           <Empty
             emoji="🌿"
             title={childFilter ? `Rien de prévu pour ${childName(childFilter)}` : "Rien dans la tête pour l'instant"}
             text={childFilter ? 'Les tâches liées à cet enfant apparaîtront ici.' : 'Commence par « À faire » en bas : note ce qu’il faut prévoir cette semaine. Tu peux aussi connecter ton agenda dans Foyer.'}
           />
+          {!childFilter && <Button title="Voir un exemple de semaine à deux" onPress={() => router.push('/demo')} variant="ghost" />}
+          </>
         ) : (
           <>
             {near.length === 0 && (
@@ -262,7 +289,7 @@ export default function Today() {
           </>
         )}
 
-        {recent.length > 0 && !childFilter && (
+        {view === 'list' && recent.length > 0 && !childFilter && (
           <View style={{ gap: 10 }}>
             <Pressable onPress={() => setShowDone(!showDone)} style={styles.fold}>
               <Text style={styles.foldText}>Fait cette semaine · {recent.length}</Text>
@@ -315,6 +342,7 @@ export default function Today() {
       </View>
 
       <AddTodoSheet visible={adding} onClose={() => setAdding(false)} />
+      <HelpSheet visible={helping} onClose={() => setHelping(false)} />
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
@@ -401,6 +429,9 @@ const styles = StyleSheet.create({
   thankBtn: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.accentSoft, borderWidth: 1, borderColor: 'rgba(240,104,128,0.4)' },
   thankText: { fontFamily: theme.bodyBold, fontSize: 13, color: theme.peach },
   thanked: { fontFamily: theme.body, fontSize: 12, color: theme.muted },
+  viewTabs: { flexDirection: 'row', backgroundColor: theme.card, borderRadius: 999, padding: 4 },
+  viewTab: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
+  viewTabOn: { backgroundColor: theme.cardTint },
   fabRow: { position: 'absolute', bottom: 20, alignSelf: 'center', flexDirection: 'row', gap: 10, alignItems: 'center' },
   fabSecond: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 15, paddingHorizontal: 20, borderRadius: 999, backgroundColor: theme.card, borderWidth: 1, borderColor: 'rgba(98,212,178,0.35)' },
   fabShadow: {

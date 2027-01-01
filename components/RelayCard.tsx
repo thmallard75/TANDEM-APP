@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { partnerOf, useStore } from '@/lib/store';
 import { alert } from '@/lib/alert';
+import { targetFor } from '@/lib/balance';
 import { Button, Card } from '@/components/ui';
 import { theme } from '@/lib/theme';
 import type { Task } from '@/lib/types';
@@ -37,7 +38,7 @@ function when(t: Task) {
 }
 
 export function RelayCard() {
-  const { me, members, tasks, load: reload, celebrate } = useStore();
+  const { me, members, tasks, moods, household, load: reload, celebrate } = useStore();
   const partner = partnerOf(me, members);
   const [hidden, setHidden] = useState(hiddenThisWeek);
   const [busy, setBusy] = useState<string | null>(null);
@@ -48,8 +49,13 @@ export function RelayCard() {
     const theirs = tasks.filter((t) => t.owner_member_id === partner.id);
     const a = load(mine);
     const b = load(theirs);
-    // On ne propose rien tant que l'écart est faible : pas de comptes d'apothicaire.
-    if (theirs.length < 3 || b < a + 3 || b / (a + b) <= 0.6) return null;
+    // Si l'autre s'est dit fatigué·e ou débordé·e aujourd'hui, on propose dès la première tâche.
+    const mood = moods[partner.id];
+    const low = mood === 'tired' || mood === 'overwhelmed';
+    // Sinon on ne propose rien tant que l'écart avec l'objectif choisi est faible : pas de comptes d'apothicaire.
+    const theirTarget = 100 - targetFor(household, me.id);
+    if (theirs.length === 0) return null;
+    if (!low && (theirs.length < 3 || b < a + 3 || (b / (a + b)) * 100 <= theirTarget + 10)) return null;
     // Les plus proches d'abord, en laissant de côté ce qui est déjà en retard.
     const now = Date.now();
     const picks = theirs
@@ -57,8 +63,8 @@ export function RelayCard() {
       .sort((x, y) => (x.due_at ? new Date(x.due_at).getTime() : Infinity) - (y.due_at ? new Date(y.due_at).getTime() : Infinity))
       .slice(0, 2);
     if (picks.length === 0) return null;
-    return { mine: mine.length, theirs: theirs.length, picks };
-  }, [me?.id, partner?.id, tasks]);
+    return { mine: mine.length, theirs: theirs.length, picks, low, mood };
+  }, [me?.id, partner?.id, tasks, moods, household?.target]);
 
   if (hidden || !state || !me || !partner) return null;
 
@@ -89,7 +95,8 @@ export function RelayCard() {
         </Pressable>
       </View>
       <Text style={styles.text}>
-        {partner.display_name} porte {state.theirs} tâches en ce moment, toi {state.mine}. Prends-en une en entier : y penser, décider, la faire. Sans qu'on te le demande.
+        {state.low ? `${partner.display_name} se sent ${state.mood === 'overwhelmed' ? 'débordé·e' : 'fatigué·e'} aujourd'hui. ` : ''}
+        {partner.display_name} porte {state.theirs} tâche{state.theirs > 1 ? 's' : ''} en ce moment, toi {state.mine}. Prends-en une en entier : y penser, décider, la faire. Sans qu'on te le demande.
       </Text>
       {state.picks.map((t) => (
         <View key={t.id} style={styles.pick}>

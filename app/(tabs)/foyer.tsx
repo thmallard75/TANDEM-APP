@@ -10,6 +10,13 @@ import { getIcsConnector, removeIcs, saveIcsUrl, syncIcs, type IcsConnector } fr
 import { Avatar, Button, Card, Header, Input, P, Screen, SectionTitle } from '@/components/ui';
 import { theme } from '@/lib/theme';
 import { shareInvite } from '@/lib/invite';
+import { isoWeek } from '@/lib/school';
+
+const CUSTODY: { value: 'always' | 'even' | 'odd'; label: string }[] = [
+  { value: 'always', label: 'Toujours là' },
+  { value: 'even', label: 'Semaines paires' },
+  { value: 'odd', label: 'Semaines impaires' },
+];
 import { feedLinks } from '@/lib/feed';
 import { disablePush, enablePush, pushState, sendTestPush, type PushState } from '@/lib/push';
 import { pickAndUploadAvatar, removeAvatar } from '@/lib/avatar';
@@ -72,6 +79,19 @@ export default function Foyer() {
     } finally {
       setFeedBusy(false);
     }
+  }
+
+  async function setCustody(childId: string, custody: 'always' | 'even' | 'odd') {
+    const { error } = await supabase.from('children').update({ custody }).eq('id', childId);
+    if (error) return alert('Oups', error.message);
+    await load();
+  }
+
+  async function setZone(zone: 'A' | 'B' | 'C' | null) {
+    if (!household) return;
+    const { error } = await supabase.from('households').update({ school_zone: zone }).eq('id', household.id);
+    if (error) return alert('Oups', error.message);
+    await load();
   }
 
   async function sendOpinion() {
@@ -258,13 +278,24 @@ export default function Foyer() {
         <SectionTitle>Les enfants</SectionTitle>
         <Card>
           {children.length === 0 && <P muted>Ajoute leurs prénoms : Tandem s'en sert pour relier les tâches au bon enfant.</P>}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {children.map((c) => (
-              <View key={c.id} style={styles.chip}>
-                <Text style={styles.chipText}>{c.first_name}</Text>
+          {children.map((c) => (
+            <View key={c.id} style={{ gap: 6 }}>
+              <Text style={styles.name}>{c.first_name}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {CUSTODY.map((k) => {
+                  const on = (c.custody ?? 'always') === k.value;
+                  return (
+                    <Pressable key={k.value} onPress={() => setCustody(c.id, k.value)} style={[styles.opt, on && styles.optOn]}>
+                      <Text style={[styles.optText, on && { color: theme.ink }]}>{k.label}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
-            ))}
-          </View>
+            </View>
+          ))}
+          {children.some((c) => c.custody && c.custody !== 'always') && (
+            <Text style={styles.sub}>Garde alternée : la vue Semaine indique qui est à la maison. Nous sommes en semaine {isoWeek(new Date())} ({isoWeek(new Date()) % 2 === 0 ? 'paire' : 'impaire'}).</Text>
+          )}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Input placeholder="Prénom" value={childName} onChangeText={setChildName} onSubmitEditing={addChild} autoCapitalize="words" />
@@ -272,6 +303,21 @@ export default function Foyer() {
             <Pressable onPress={addChild} style={styles.addBtn}>
               <Ionicons name="add" size={24} color={theme.onGradient} />
             </Pressable>
+          </View>
+        </Card>
+
+        <SectionTitle>Vacances scolaires</SectionTitle>
+        <Card>
+          <P muted>Choisis ta zone : la vue Semaine affiche les vacances. Zone A : Lyon, Bordeaux, Grenoble… Zone B : Strasbourg, Lille, Nantes, Marseille… Zone C : Paris, Toulouse, Montpellier.</P>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {(['A', 'B', 'C'] as const).map((z) => {
+              const on = household?.school_zone === z;
+              return (
+                <Pressable key={z} onPress={() => setZone(on ? null : z)} style={[styles.opt, on && styles.optOn]}>
+                  <Text style={[styles.optText, on && { color: theme.ink }]}>Zone {z}</Text>
+                </Pressable>
+              );
+            })}
           </View>
         </Card>
 
@@ -433,6 +479,9 @@ const styles = StyleSheet.create({
   code: { fontFamily: theme.display, fontSize: 24, color: theme.mint, letterSpacing: 2 },
   codeLabel: { fontFamily: theme.body, fontSize: 12, color: theme.muted },
   chip: { backgroundColor: theme.primarySoft, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  opt: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: theme.line },
+  optOn: { borderColor: theme.mint, backgroundColor: theme.primarySoft },
+  optText: { fontFamily: theme.bodyMedium, fontSize: 14, color: theme.muted },
   chipText: { fontFamily: theme.bodyMedium, fontSize: 14, color: theme.mint },
   addBtn: { width: 50, height: 50, borderRadius: 14, backgroundColor: theme.mint, alignItems: 'center', justifyContent: 'center' },
   iconBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

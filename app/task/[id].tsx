@@ -8,7 +8,7 @@ import { useStore } from '@/lib/store';
 import { Avatar, Button, Card, Input, P, Pill, Screen } from '@/components/ui';
 import { dayFromNow, formatDue, nextWeekday, parseFrenchDate } from '@/lib/dates';
 import { CATEGORY_STYLE, theme } from '@/lib/theme';
-import { LAYER_LABEL, SIZES, type Task, type TaskLayer } from '@/lib/types';
+import { LAYER_LABEL, REPEATS, SIZES, type Repeat, type Task, type TaskLayer } from '@/lib/types';
 
 export default function TaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -28,6 +28,14 @@ export default function TaskScreen() {
     celebrate();
     await load();
     router.back();
+  }
+
+  async function setRepeat(value: Repeat | null) {
+    if (value && !task?.due_at) return alert('Il manque une date', 'Choisis d’abord une date : c’est le premier jour de la répétition.');
+    const { error } = await supabase.from('tasks').update({ repeat: value }).eq('id', id);
+    if (error) return alert('Oups', error.message);
+    if (task) setTask({ ...task, repeat: value });
+    await load();
   }
 
   async function dismiss() {
@@ -139,6 +147,27 @@ export default function TaskScreen() {
                 <Ionicons name="checkmark" size={22} color={theme.onGradient} />
               </Pressable>
             </View>
+          </Card>
+        )}
+
+        {!isDone && (
+          <Card>
+            <Text style={styles.label}>Ça revient ?</Text>
+            <View style={styles.chips}>
+              {REPEATS.map((r) => {
+                const on = (task.repeat ?? null) === r.value;
+                return (
+                  <Pressable key={r.label} onPress={() => setRepeat(r.value)} style={[styles.chip, on && styles.chipOn]}>
+                    <Text style={[styles.chipText, on && { color: theme.ink }]}>{r.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {task.repeat && (
+              <Text style={{ fontFamily: theme.body, fontSize: 13, color: theme.muted }}>
+                Quand tu la coches, la suivante se crée toute seule. Pour l'arrêter, choisis « Une fois ».
+              </Text>
+            )}
           </Card>
         )}
 

@@ -1,4 +1,5 @@
 import { alert } from '@/lib/alert';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
@@ -125,6 +126,7 @@ export default function Login() {
             <Button title="Recevoir un lien par mail" onPress={sendLink} loading={busy === 'link'} variant="quiet" />
           </Card>
 
+          <Button title="Voir un exemple de semaine à deux" onPress={() => router.push('/demo')} variant="ghost" />
           <Button title="Tester sans compte" onPress={guest} loading={busy === 'guest'} variant="quiet" />
 
           <Text style={styles.foot}>Lecture seule sur tes agendas. Rien n'est modifié, rien n'est partagé.</Text>

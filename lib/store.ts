@@ -1,11 +1,13 @@
 import { create } from 'zustand';
 import { supabase } from './supabase';
 import { syncIcs } from './ics';
-import type { Household, Member, Child, Task } from './types';
+import type { Household, Member, Child, Task, Mood } from './types';
 
 export interface ThanksIn { id: string; task_id: string; from_member_id: string; title: string }
 export interface TipIn { id: string; task_id: string; from_member_id: string | null; title: string; tip: string }
 export interface TipRequest { id: string; task_id: string; to_member_id: string; title: string }
+export interface HelpRequest { id: string; from_member_id: string; task_ids: string[]; created_at: string }
+export interface Habit { title: string; times: number; dow: number }
 
 interface State {
   loading: boolean;
@@ -24,6 +26,12 @@ interface State {
   tipRequests: TipRequest[];
   /** Conseils qu'on m'a laissés et que je n'ai pas encore lus. */
   tipsIn: TipIn[];
+  /** Humeur du jour, par membre (facultative, visible par le foyer). */
+  moods: Record<string, Mood>;
+  /** Demandes de coup de main encore ouvertes (48 h). */
+  helps: HelpRequest[];
+  /** Tâches faites assez souvent pour devenir récurrentes. */
+  habits: Habit[];
   celebration: string | null;
   load: () => Promise<void>;
   reset: () => void;
@@ -59,6 +67,9 @@ export const useStore = create<State>((set, get) => ({
   thankedTaskIds: [],
   tipRequests: [],
   tipsIn: [],
+  moods: {},
+  helps: [],
+  habits: [],
   celebration: null,
 
   async load() {
@@ -73,7 +84,9 @@ export const useStore = create<State>((set, get) => ({
     await supabase.rpc('propose_library_tasks').then(() => {}, () => {});
 
     const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
-    const [household, members, children, tasks, recent, thanksIn, thanked, tips, tipsIn] = await Promise.all([
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+    const twoDaysAgo = new Date(Date.now() - 2 * 86400000).toISOString();
+    const [household, members, children, tasks, recent, thanksIn, thanked, tips, tipsIn, moods, helps, habits] = await Promise.all([
       supabase.from('households').select('*').eq('id', me.household_id).single(),
       supabase.from('members').select('*').eq('household_id', me.household_id).order('created_at'),
       supabase.from('children').select('*').eq('household_id', me.household_id).order('created_at'),
@@ -107,6 +120,9 @@ export const useStore = create<State>((set, get) => ({
         .eq('to_member_id', me.id)
         .not('tip', 'is', null)
         .is('tip_seen_at', null),
+      supabase.from('member_moods').select('member_id, mood').eq('day', today),
+      supabase.from('help_requests').select('id, from_member_id, task_ids, created_at').is('closed_at', null).gte('created_at', twoDaysAgo),
+      supabase.rpc('habit_suggestions'),
     ]);
 
     set({
@@ -120,6 +136,9 @@ export const useStore = create<State>((set, get) => ({
       thanksIn: (thanksIn.data ?? []).map((r: any) => ({ id: r.id, task_id: r.task_id, from_member_id: r.from_member_id, title: titleOf(r) })),
       thankedTaskIds: (thanked.data ?? []).map((r: any) => r.task_id),
       tipsIn: (tipsIn.data ?? []).map((r: any) => ({ id: r.id, task_id: r.task_id, from_member_id: r.from_member_id, title: titleOf(r), tip: r.tip })),
+      moods: Object.fromEntries((moods.data ?? []).map((r: any) => [r.member_id, r.mood])),
+      helps: (helps.data ?? []) as HelpRequest[],
+      habits: Array.isArray(habits.data) ? (habits.data as Habit[]) : [],
       tipRequests: (tips.data ?? []).map((r: any) => ({ id: r.id, task_id: r.task_id, to_member_id: r.to_member_id, title: titleOf(r) })),
     });
 
@@ -134,7 +153,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   reset() {
-    set({ loading: false, household: null, members: [], me: null, children: [], tasks: [], recent: [], thanksIn: [], thankedTaskIds: [], tipRequests: [], tipsIn: [] });
+    set({ loading: false, household: null, members: [], me: null, children: [], tasks: [], recent: [], thanksIn: [], thankedTaskIds: [], tipRequests: [], tipsIn: [], moods: {}, helps: [], habits: [] });
   },
 
   celebrate(message) {

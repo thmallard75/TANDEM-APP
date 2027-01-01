@@ -62,6 +62,8 @@ export default function RootLayout() {
     SplashScreen.hideAsync().catch(() => {});
     const inAuth = segments[0] === '(auth)';
     const page = segments[1] as string | undefined;
+    // La démonstration se regarde sans compte et sans foyer.
+    if ((segments[0] as string) === 'demo') return;
     if (!session) {
       // Déconnecté : toujours l'écran de connexion (y compris depuis l'onboarding).
       if (!inAuth || page !== 'login') router.replace('/(auth)/login');
@@ -89,6 +91,7 @@ export default function RootLayout() {
         <Stack.Screen name="task/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="conseils" options={{ presentation: 'modal' }} />
         <Stack.Screen name="pilotage" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="demo" options={{ presentation: 'modal' }} />
       </Stack>
       <Celebration />
     </SafeAreaProvider>
