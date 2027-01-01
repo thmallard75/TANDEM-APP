@@ -13,6 +13,7 @@ import { RelayCard } from '@/components/RelayCard';
 import { AddTodoSheet } from '@/components/AddTodoSheet';
 import { BalanceCard, HabitCard, HelpCard, HelpSheet, MoodRow } from '@/components/HomeCards';
 import { WeekView } from '@/components/WeekView';
+import { LoveBanner, LoveSheet } from '@/components/LoveNotes';
 import { shareInvite } from '@/lib/invite';
 import { Avatar, Button, Card, Empty, Header, Input, P, Screen } from '@/components/ui';
 import { GRADIENT, theme } from '@/lib/theme';
@@ -61,11 +62,12 @@ const timeOf = (iso: string) => {
 };
 
 export default function Today() {
-  const { tasks, recent, members, children, me, household, thanksIn, thankedTaskIds, tipRequests, tipsIn, helps, load, celebrate } = useStore();
+  const { tasks, recent, members, children, me, household, thanksIn, thankedTaskIds, tipRequests, tipsIn, helps, loveIn, load, celebrate } = useStore();
   const partner = partnerOf(me, members);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [helping, setHelping] = useState(false);
+  const [loving, setLoving] = useState(false);
   const [view, setView] = useState<'list' | 'week'>('list');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -152,9 +154,9 @@ export default function Today() {
               {me && <Avatar name={me.display_name} uri={me.avatar_url} size={40} />}
               {partner && (
                 <>
-                  <View style={styles.heartBadge}>
-                    <Text style={{ fontSize: 13 }}>❤️</Text>
-                  </View>
+                  <Pressable onPress={() => setLoving(true)} hitSlop={12} accessibilityLabel="Envoyer un mot doux" style={({ pressed }) => [styles.heartBadge, pressed && { transform: [{ scale: 1.25 }] }]}>
+                    <Text style={{ fontSize: 15 }}>❤️</Text>
+                  </Pressable>
                   <View style={{ marginLeft: -9 }}>
                     <Avatar name={partner.display_name} uri={partner.avatar_url} size={40} tone="sand" />
                   </View>
@@ -175,6 +177,10 @@ export default function Today() {
               <Ionicons name="close" size={22} color={theme.onGradient} />
             </Pressable>
           </LinearGradient>
+        ))}
+
+        {loveIn.map((n) => (
+          <LoveBanner key={n.id} note={n} />
         ))}
 
         {tipsIn.map((t) => (
@@ -352,6 +358,7 @@ export default function Today() {
 
       <AddTodoSheet visible={adding} onClose={() => setAdding(false)} />
       <HelpSheet visible={helping} onClose={() => setHelping(false)} />
+      <LoveSheet visible={loving} onClose={() => setLoving(false)} />
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
@@ -438,7 +445,7 @@ const styles = StyleSheet.create({
   thankBtn: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.accentSoft, borderWidth: 1, borderColor: 'rgba(240,104,128,0.4)' },
   thankText: { fontFamily: theme.bodyBold, fontSize: 13, color: theme.peach },
   thanked: { fontFamily: theme.body, fontSize: 12, color: theme.muted },
-  heartBadge: { width: 24, height: 24, borderRadius: 12, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center', marginLeft: -9, zIndex: 2 },
+  heartBadge: { width: 30, height: 30, borderRadius: 15, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center', marginLeft: -9, zIndex: 2 },
   viewTabs: { flexDirection: 'row', backgroundColor: theme.card, borderRadius: 999, padding: 4 },
   viewTab: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
   viewTabOn: { backgroundColor: theme.cardTint },

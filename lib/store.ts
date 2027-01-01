@@ -8,6 +8,7 @@ export interface TipIn { id: string; task_id: string; from_member_id: string | n
 export interface TipRequest { id: string; task_id: string; to_member_id: string; title: string }
 export interface HelpRequest { id: string; from_member_id: string; task_ids: string[]; created_at: string }
 export interface Habit { title: string; times: number; dow: number }
+export interface LoveNote { id: string; from_member_id: string; message: string; created_at: string }
 
 interface State {
   loading: boolean;
@@ -26,6 +27,8 @@ interface State {
   tipRequests: TipRequest[];
   /** Conseils qu'on m'a laissés et que je n'ai pas encore lus. */
   tipsIn: TipIn[];
+  /** Mots doux reçus et pas encore lus. */
+  loveIn: LoveNote[];
   /** Humeur du jour, par membre (facultative, visible par le foyer). */
   moods: Record<string, Mood>;
   /** Demandes de coup de main encore ouvertes (48 h). */
@@ -70,6 +73,7 @@ export const useStore = create<State>((set, get) => ({
   moods: {},
   helps: [],
   habits: [],
+  loveIn: [],
   celebration: null,
 
   async load() {
@@ -86,7 +90,7 @@ export const useStore = create<State>((set, get) => ({
     const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
     const twoDaysAgo = new Date(Date.now() - 2 * 86400000).toISOString();
-    const [household, members, children, tasks, recent, thanksIn, thanked, tips, tipsIn, moods, helps, habits] = await Promise.all([
+    const [household, members, children, tasks, recent, thanksIn, thanked, tips, tipsIn, moods, helps, habits, love] = await Promise.all([
       supabase.from('households').select('*').eq('id', me.household_id).single(),
       supabase.from('members').select('*').eq('household_id', me.household_id).order('created_at'),
       supabase.from('children').select('*').eq('household_id', me.household_id).order('created_at'),
@@ -123,6 +127,7 @@ export const useStore = create<State>((set, get) => ({
       supabase.from('member_moods').select('member_id, mood').eq('day', today),
       supabase.from('help_requests').select('id, from_member_id, task_ids, created_at').is('closed_at', null).gte('created_at', twoDaysAgo),
       supabase.rpc('habit_suggestions'),
+      supabase.from('love_notes').select('id, from_member_id, message, created_at').is('seen_at', null).order('created_at', { ascending: false }).limit(5),
     ]);
 
     set({
@@ -139,6 +144,7 @@ export const useStore = create<State>((set, get) => ({
       moods: Object.fromEntries((moods.data ?? []).map((r: any) => [r.member_id, r.mood])),
       helps: (helps.data ?? []) as HelpRequest[],
       habits: Array.isArray(habits.data) ? (habits.data as Habit[]) : [],
+      loveIn: (love.data ?? []) as LoveNote[],
       tipRequests: (tips.data ?? []).map((r: any) => ({ id: r.id, task_id: r.task_id, to_member_id: r.to_member_id, title: titleOf(r) })),
     });
 
@@ -153,7 +159,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   reset() {
-    set({ loading: false, household: null, members: [], me: null, children: [], tasks: [], recent: [], thanksIn: [], thankedTaskIds: [], tipRequests: [], tipsIn: [], moods: {}, helps: [], habits: [] });
+    set({ loading: false, household: null, members: [], me: null, children: [], tasks: [], recent: [], thanksIn: [], thankedTaskIds: [], tipRequests: [], tipsIn: [], moods: {}, helps: [], habits: [], loveIn: [] });
   },
 
   celebrate(message) {
