@@ -1,6 +1,6 @@
 import { alert } from '@/lib/alert';
-import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useMemo, useState } from 'react';
+import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,9 +10,7 @@ import { submitVoiceNote } from '@/lib/voice';
 import { TaskCard } from '@/components/TaskCard';
 import { PushPrompt } from '@/components/PushPrompt';
 import { RelayCard } from '@/components/RelayCard';
-import { AddTodoSheet } from '@/components/AddTodoSheet';
 import { BalanceCard, HabitCard, HelpCard, HelpSheet, MoodRow } from '@/components/HomeCards';
-import { WeekView } from '@/components/WeekView';
 import { LoveBanner, LoveSheet } from '@/components/LoveNotes';
 import { shareInvite } from '@/lib/invite';
 import { Avatar, Button, Card, Empty, Header, Input, P, Screen } from '@/components/ui';
@@ -75,10 +73,23 @@ export default function Today() {
     }
     return [...GESTURES].sort((a, b) => (counts.get(b.title) ?? 0) - (counts.get(a.title) ?? 0));
   }, [recent, me]);
-  const [adding, setAdding] = useState(false);
+
   const [helping, setHelping] = useState(false);
   const [loving, setLoving] = useState(false);
-  const [view, setView] = useState<'list' | 'week'>('list');
+  const reveal = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
+      if (!alive || reduced) return;
+      reveal.setValue(0);
+      Animated.timing(reveal, { toValue: 1, duration: 200, useNativeDriver: false }).start();
+    }).catch(() => {});
+    return () => { alive = false; reveal.stopAnimation(); };
+  }, [reveal]);
+  const [picked, setPicked] = useState<number | null>(null);
+  const now = new Date();
+  const days = Array.from({ length: 7 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i));
+  const selected = days.find(d => d.getTime() === picked);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [childFilter, setChildFilter] = useState<string | null>(null);
@@ -90,6 +101,8 @@ export default function Today() {
   const childName = (id: string | null) => children.find((c) => c.id === id)?.first_name;
 
   const visible = useMemo(() => (childFilter ? tasks.filter((t) => t.child_id === childFilter) : tasks), [tasks, childFilter]);
+  const matches = (d: Date) => visible.filter(t => t.due_at && startOfDay(new Date(t.due_at)) === d.getTime());
+  const selectedTasks = selected ? matches(selected) : [];
   const sections = useMemo(() => {
     const map = new Map<string, Task[]>();
     for (const t of visible) map.set(dayKey(t), [...(map.get(dayKey(t)) ?? []), t]);
@@ -161,10 +174,10 @@ export default function Today() {
 
   return (
     <Screen style={{ paddingHorizontal: 0 }}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120, gap: 16 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32, gap: 16 }} showsVerticalScrollIndicator={false}>
         <Header
-          eyebrow={`${greeting()}, ${me?.display_name ?? ''}`}
-          title={partner ? 'Votre semaine à deux' : 'Ta semaine'}
+          eyebrow={now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+          title={`${greeting()}${me ? ', ' + me.display_name : ''}`}
           right={
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               {me && <Avatar name={me.display_name} uri={me.avatar_url} size={40} />}
@@ -226,15 +239,7 @@ export default function Today() {
 
 
 
-        <View style={styles.viewTabs}>
-          {(['list', 'week'] as const).map((v) => (
-            <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: view === v }} onPress={() => { setView(v); if (v === 'week') setChildFilter(null); }} style={[styles.viewTab, view === v && styles.viewTabOn]}>
-              <Text style={[styles.kidText, view === v && { color: theme.ink }]}>{v === 'list' ? 'Liste' : 'Semaine'}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {overdue >= 3 && !childFilter && (
+        {overdue >= 3 && !selected && !childFilter && (
           <Card tint>
             <Text style={styles.briefTitle}>{overdue} tâches en retard</Text>
             <Text style={styles.briefWho}>Pas grave. Archive-les d'un coup pour repartir sur une liste propre : elles ne compteront plus dans le bilan.</Text>
@@ -242,9 +247,49 @@ export default function Today() {
           </Card>
         )}
 
-        {view === 'week' && <WeekView />}
+        <Animated.View style={{ transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }], backgroundColor: theme.primaryDeep, borderRadius: 24, padding: 14, gap: 12, ...theme.shadow }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <Text style={{ fontFamily: theme.display, fontSize: 20, color: '#FFFFFF', flex: 1 }}>
+              {selected ? selected.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : 'Les 7 prochains jours'}
+            </Text>
+            <Pressable accessibilityRole="button" hitSlop={6} onPress={() => selected ? setPicked(null) : router.push('/(tabs)/planning')}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 34 }}>
+              <Text style={{ color: '#A1ECD2', fontFamily: theme.bodyBold, fontSize: 13 }}>{selected ? 'Tout voir' : 'Planning'}</Text>
+              <Ionicons name={selected ? 'close' : 'arrow-forward'} color="#A1ECD2" size={16} />
+            </Pressable>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 3 }}>
+            {days.map((d, i) => {
+              const key = d.getTime();
+              const active = selected?.getTime() === key;
+              const count = matches(d).length;
+              const color = active ? '#142C30' : '#FFFFFF';
+              return (
+                <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: active }}
+                  accessibilityLabel={d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + count + ' tâche(s)'}
+                  onPress={() => setPicked(active ? null : key)}
+                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 5, paddingVertical: 9, borderRadius: 16,
+                    backgroundColor: active ? '#91E6BE' : pressed ? '#395857' : i === 0 ? '#30534F' : 'transparent' })}>
+                  <Text style={{ fontFamily: theme.bodyMedium, fontSize: 12, color: active ? color : '#BCDAD0' }}>
+                    {d.toLocaleDateString('fr-FR', { weekday: 'short' }).slice(0, 3)}
+                  </Text>
+                  <Text style={{ fontFamily: theme.bodyBold, fontSize: 17, color }}>{d.getDate()}</Text>
+                  <View style={{ height: 5, width: 5, borderRadius: 3, backgroundColor: count ? active ? color : '#FFA68C' : 'transparent' }} />
+                </Pressable>
+              );
+            })}
+          </View>
+        </Animated.View>
 
-        {view === 'list' && children.length > 0 && (
+        <Pressable accessibilityRole="button" onPress={() => { setAllGestures(false); setOpen(true); }}
+          style={({ pressed }) => ({ flexDirection: 'row', gap: 10, paddingHorizontal: 16, minHeight: 52,
+            borderRadius: 16, backgroundColor: theme.primarySoft, alignItems: 'center', opacity: pressed ? 0.75 : 1 })}>
+          <Ionicons name="checkmark-circle" size={24} color={theme.mint} />
+          <Text style={{ flex: 1, fontFamily: theme.bodyBold, fontSize: 16, color: theme.mint }}>J'ai géré</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.mint} />
+        </Pressable>
+
+        {children.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Pressable onPress={() => setChildFilter(null)} style={[styles.kid, !childFilter && styles.kidOn]}>
               <Text style={[styles.kidText, !childFilter && { color: theme.ink }]}>Tout le monde</Text>
@@ -263,12 +308,18 @@ export default function Today() {
           </ScrollView>
         )}
 
-        {view === 'week' ? null : visible.length === 0 ? (
+        {selected ? (
+          <View style={{ gap: 10 }}>
+            <Text style={styles.day}>{selected.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
+            {selectedTasks.length === 0 && <Card><Text style={styles.briefTitle}>Rien de prévu ce jour-là</Text></Card>}
+            {selectedTasks.map(t => <TaskCard key={t.id} task={t} members={members} meId={me?.id} childName={childName(t.child_id)} />)}
+          </View>
+        ) : visible.length === 0 ? (
           <>
           <Empty
             emoji="🌿"
             title={childFilter ? `Rien de prévu pour ${childName(childFilter)}` : "Rien dans la tête pour l'instant"}
-            text={childFilter ? 'Les tâches liées à cet enfant apparaîtront ici.' : 'Commence par « À faire » en bas : note ce qu’il faut prévoir cette semaine. Tu peux aussi connecter ton agenda dans Foyer.'}
+            text={childFilter ? 'Les tâches liées à cet enfant apparaîtront ici.' : 'Touche le + pour ajouter ta première tâche ou connecte ton agenda dans Foyer.'}
           />
           {!childFilter && <Button title="Voir un exemple de semaine à deux" onPress={() => router.push('/demo')} variant="ghost" />}
           </>
@@ -306,7 +357,7 @@ export default function Today() {
           </>
         )}
 
-        {view === 'list' && recent.length > 0 && !childFilter && (
+        {!selected && recent.length > 0 && !childFilter && (
           <View style={{ gap: 10 }}>
             <Pressable onPress={() => setShowDone(!showDone)} style={styles.fold}>
               <Text style={styles.foldText}>Fait cette semaine · {recent.length}</Text>
@@ -352,20 +403,6 @@ export default function Today() {
         {recent.length > 0 && <PushPrompt />}
       </ScrollView>
 
-      <View style={styles.fabRow}>
-        <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={({ pressed }) => [styles.fabShadow, pressed && { transform: [{ scale: 0.97 }] }]}>
-          <LinearGradient colors={GRADIENT.love} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fab}>
-            <Ionicons name="add" size={22} color={theme.onGradient} />
-            <Text style={styles.fabText}>À faire</Text>
-          </LinearGradient>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => { setAllGestures(false); setOpen(true); }} style={({ pressed }) => [styles.fabSecond, pressed && { transform: [{ scale: 0.97 }] }]}>
-          <Ionicons name="checkmark" size={20} color={theme.mint} />
-          <Text style={[styles.fabText, { color: theme.mint }]}>J'ai géré</Text>
-        </Pressable>
-      </View>
-
-      <AddTodoSheet visible={adding} onClose={() => setAdding(false)} />
       <HelpSheet visible={helping} onClose={() => setHelping(false)} />
       <LoveSheet visible={loving} onClose={() => setLoving(false)} />
 
@@ -456,7 +493,7 @@ const styles = StyleSheet.create({
   kid: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5, borderColor: theme.line },
   kidOn: { borderColor: theme.mint, backgroundColor: theme.primarySoft },
   kidDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: theme.peach, alignItems: 'center', justifyContent: 'center' },
-  kidInitial: { fontFamily: theme.bodyBold, fontSize: 11, color: theme.onGradient },
+  kidInitial: { fontFamily: theme.bodyBold, fontSize: 11, color: theme.card },
   kidText: { fontFamily: theme.bodyMedium, fontSize: 14, color: theme.muted },
   fold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16, borderRadius: theme.radiusSm, borderWidth: 1, borderColor: theme.line },
   foldText: { fontFamily: theme.bodyMedium, fontSize: 15, color: theme.inkSoft },
@@ -469,21 +506,6 @@ const styles = StyleSheet.create({
   thankText: { fontFamily: theme.bodyBold, fontSize: 13, color: theme.peach },
   thanked: { fontFamily: theme.body, fontSize: 12, color: theme.muted },
   heartBadge: { width: 30, height: 30, borderRadius: 15, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center', marginLeft: -9, zIndex: 2 },
-  viewTabs: { flexDirection: 'row', backgroundColor: theme.card, borderRadius: 999, padding: 4 },
-  viewTab: { flex: 1, minHeight: 44, justifyContent: 'center', paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
-  viewTabOn: { backgroundColor: theme.cardTint },
-  fabRow: { position: 'absolute', bottom: 20, alignSelf: 'center', flexDirection: 'row', gap: 10, alignItems: 'center' },
-  fabSecond: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 15, paddingHorizontal: 20, borderRadius: 999, backgroundColor: theme.card, borderWidth: 1, borderColor: 'rgba(255,143,163,0.35)' },
-  fabShadow: {
-    borderRadius: 999,
-    shadowColor: theme.mint,
-    shadowOpacity: 0.45,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
-  fab: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 16, paddingHorizontal: 26, borderRadius: 999 },
-  fabText: { fontFamily: theme.bodyBold, fontSize: 16, color: theme.onGradient },
   backdrop: { flex: 1, backgroundColor: 'rgba(8,12,26,0.65)' },
   sheet: { maxHeight: '92%', backgroundColor: theme.card, borderTopWidth: 1, borderColor: theme.hairline, width: '100%', maxWidth: 480, alignSelf: 'center', padding: 20, paddingBottom: 32, gap: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3, backgroundColor: theme.line, alignSelf: 'center', marginBottom: 4 },

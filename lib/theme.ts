@@ -1,41 +1,33 @@
-/**
- * Tandem design tokens — une app de couple : nuit prune, rose et abricot.
- * Deux couleurs de personnes, chaudes toutes les deux : rose (toi) et abricot doré (ton ou ta partenaire).
- * Le dégradé « love » (rose → pêche) porte les actions principales.
- * Titres en Fraunces (serif douce et chaleureuse), texte en Inter.
- * Les noms de jetons (mint, primary…) sont gardés pour le code existant ; seules les valeurs changent.
- */
+import { Appearance, Platform } from 'react-native';
+
+export const dark = (() => {
+  if (Platform.OS !== 'web') return Appearance.getColorScheme() === 'dark';
+  try { return window.localStorage.getItem('tandem.appearance') === 'dark'; }
+  catch { return false; }
+})();
+
 export const theme = {
-  // Surfaces
-  bg: '#221A33',
-  bgDeep: '#171126',
-  card: '#2E2444',
-  cardTint: '#3A2D55',
-  field: '#261D3A',
-  line: '#4A3B66',
-  hairline: 'rgba(255,220,230,0.09)',
-
-  // Texte
-  ink: '#FFF7F4',
-  inkSoft: '#E0D3E3',
-  muted: '#A899BA',
-  onGradient: '#2A1020',
-
-  // Marque
-  primary: '#F06880',
-  /** Couleur de « toi », des choix actifs et des réussites : rose tendre. */
-  mint: '#FF8FA3',
-  /** Couleur de ton ou ta partenaire : abricot doré. */
-  accent: '#F8B26A',
-  peach: '#F8A070',
-  primarySoft: 'rgba(255,143,163,0.15)',
-  accentSoft: 'rgba(248,178,106,0.17)',
-  // Alias conservés pour le code existant
-  primaryDeep: '#171126',
-  sand: '#F8B26A',
-  sandDeep: '#F8B26A',
-  gold: '#F5C451',
-
+  bg: dark ? '#221A33' : '#FAF7F1',
+  bgDeep: dark ? '#171126' : '#EAEFEA',
+  card: dark ? '#2E2444' : '#FFFFFF',
+  cardTint: dark ? '#3A2D55' : '#E6F3ED',
+  field: dark ? '#261D3A' : '#F7F8F5',
+  line: dark ? '#4A3B66' : '#CBDAD4',
+  hairline: dark ? 'rgba(255,220,230,0.09)' : '#DFE7E1',
+  ink: dark ? '#FFF7F4' : '#162F30',
+  inkSoft: dark ? '#E0D3E3' : '#385254',
+  muted: dark ? '#A899BA' : '#586D6D',
+  primary: dark ? '#F06880' : '#007566',
+  mint: dark ? '#FF8FA3' : '#006E61',
+  accent: dark ? '#F8B26A' : '#B4422E',
+  peach: dark ? '#F8A070' : '#BC4932',
+  primarySoft: dark ? 'rgba(255,143,163,0.15)' : '#DBF2E9',
+  accentSoft: dark ? 'rgba(248,178,106,0.17)' : '#FFE7DC',
+  sand: dark ? '#F8B26A' : '#BC4932',
+  sandDeep: dark ? '#F8B26A' : '#91321F',
+  gold: dark ? '#F5C451' : '#906207',
+  onGradient: '#191F29',
+  primaryDeep: '#142C30',
   // Typo
   display: 'Fraunces_600SemiBold',
   displayItalic: 'Fraunces_500Medium',
@@ -43,31 +35,30 @@ export const theme = {
   bodyMedium: 'Inter_500Medium',
   bodyBold: 'Inter_700Bold',
 
-  radius: 26,
-  radiusSm: 18,
+  radius: 22,
+  radiusSm: 15,
   shadow: {
     shadowColor: '#0B0614',
-    shadowOpacity: 0.32,
+    shadowOpacity: dark ? 0.22 : 0.055,
     shadowRadius: 22,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 2,
   },
 };
 
-export const GRADIENT = {
-  me: ['#F06880', '#FF9EAE'] as const,
-  partner: ['#F8A070', '#F5C451'] as const,
-  /** Actions principales. */
-  love: ['#F06880', '#F8A070'] as const,
-  brand: ['#8E4BA8', '#F06880', '#F8A070'] as const,
-  screen: ['#34244F', '#221A33'] as const,
-};
 
+export const GRADIENT = {
+  me: dark ? ['#F06880', '#FF9EAE'] as const : ['#6AD9BF', '#A1ECD2'] as const,
+  partner: ['#FF997E', '#FFD3A4'] as const,
+  love: dark ? ['#FF93A9', '#FFBA94'] as const : ['#63DABD', '#91E6BE'] as const,
+  brand: ['#8AD8CC', '#FFD2AB', '#FFA58B'] as const,
+  screen: dark ? ['#34244F', '#221A33'] as const : ['#EFF8F1', '#FAF7F1'] as const,
+};
 export const CATEGORY_STYLE = {
-  sante: { bg: 'rgba(240,104,128,0.16)', fg: '#F58A9C', label: 'Santé', emoji: '🩺' },
-  ecole: { bg: 'rgba(111,168,255,0.16)', fg: '#8DB9FF', label: 'École', emoji: '🎒' },
-  logistique: { bg: 'rgba(248,160,112,0.16)', fg: '#F8A070', label: 'Logistique', emoji: '🗓️' },
-  maison: { bg: 'rgba(98,212,178,0.16)', fg: '#62D4B2', label: 'Maison', emoji: '🏡' },
-  social: { bg: 'rgba(183,156,255,0.16)', fg: '#C3ADFF', label: 'Social', emoji: '🎈' },
-  admin: { bg: 'rgba(198,206,220,0.14)', fg: '#C6CEDC', label: 'Admin', emoji: '📎' },
+  sante: { bg: 'rgba(240,104,128,0.16)', fg: dark ? '#F58A9C' : '#264347', label: 'Santé', emoji: '🩺' },
+  ecole: { bg: 'rgba(111,168,255,0.16)', fg: dark ? '#8DB9FF' : '#264347', label: 'École', emoji: '🎒' },
+  logistique: { bg: 'rgba(248,160,112,0.16)', fg: dark ? '#F8A070' : '#264347', label: 'Logistique', emoji: '🗓️' },
+  maison: { bg: 'rgba(98,212,178,0.16)', fg: dark ? '#62D4B2' : '#264347', label: 'Maison', emoji: '🏡' },
+  social: { bg: 'rgba(183,156,255,0.16)', fg: dark ? '#C3ADFF' : '#264347', label: 'Social', emoji: '🎈' },
+  admin: { bg: 'rgba(198,206,220,0.14)', fg: dark ? '#C6CEDC' : '#264347', label: 'Admin', emoji: '📎' },
 } as const;

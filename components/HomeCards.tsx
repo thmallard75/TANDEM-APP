@@ -58,18 +58,28 @@ export function BalanceCard({ onHelp }: { onHelp: () => void }) {
   return (
     <Card>
       <Pressable onPress={() => router.push('/(tabs)/bilan')} style={{ gap: 10 }}>
-        <Text style={styles.title}>Vous deux, en ce moment 💞</Text>
-        <View style={styles.bar}>
-          <View style={[styles.barMe, { flex: Math.max(pct, 4) }]} />
-          <View style={[styles.barThem, { flex: Math.max(100 - pct, 4) }]} />
-        </View>
-        <View style={styles.legend}>
-          <Text style={styles.legendText}>
-            <Text style={{ color: theme.mint }}>●</Text> Toi {pct} %
-          </Text>
-          <Text style={styles.legendText}>
-            {partner.display_name} {100 - pct} % <Text style={{ color: theme.accent }}>●</Text>
-          </Text>
+        <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
+          <View accessible accessibilityLabel={'Ta part ' + pct + ' %'} style={{ width: 90, height: 90, borderRadius: 45, backgroundColor: theme.accent, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+            {[0, 1].map(side => {
+              const degrees = Math.min(180, Math.max(0, pct * 3.6 - 180 * side));
+              return (
+                <View key={side} style={{ position: 'absolute', top: 0, left: side ? 0 : 45, width: 45, height: 90, overflow: 'hidden' }}>
+                  <View style={{ width: 90, height: 90, left: side ? 0 : -45, transform: [{ rotate: degrees + 'deg' }] }}>
+                    <View style={{ width: 45, height: 90, marginLeft: side ? 45 : 0, backgroundColor: theme.mint }} />
+                  </View>
+                </View>
+              );
+            })}
+            <View style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: theme.card, justifyContent: 'center', alignItems: 'center' }}>
+              <Text style={{ color: theme.ink, fontFamily: theme.bodyBold, fontSize: 18 }}>{pct} %</Text>
+              <Text style={{ color: theme.muted, fontFamily: theme.bodyMedium, fontSize: 12 }}>Toi</Text>
+            </View>
+          </View>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={styles.title}>Votre équilibre</Text>
+            <Text style={styles.legendText}><Text style={{ color: theme.mint }}>●</Text> Toi · {pct} %</Text>
+            <Text style={styles.legendText}><Text style={{ color: theme.accent }}>●</Text> {partner.display_name} · {100 - pct} %</Text>
+          </View>
         </View>
         <Text style={styles.text}>
           {line}

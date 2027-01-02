@@ -129,7 +129,7 @@ export function Avatar({
   const inner = uri ? (
     <Image source={{ uri }} style={{ width: size - ring * 2, height: size - ring * 2, borderRadius: size / 2, backgroundColor: theme.card }} />
   ) : (
-    <Text style={{ color: tone === 'dark' ? theme.ink : theme.onGradient, fontFamily: theme.bodyBold, fontSize: size * 0.42 }}>
+    <Text style={{ color: tone === 'dark' ? '#FFFFFF' : theme.onGradient, fontFamily: theme.bodyBold, fontSize: size * 0.42 }}>
       {name.trim().charAt(0).toUpperCase()}
     </Text>
   );
@@ -165,8 +165,8 @@ const styles = StyleSheet.create({
   column: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: theme.bg },
   screen: { flex: 1, paddingHorizontal: 20, gap: 16 },
   header: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginBottom: 4 },
-  eyebrow: { fontFamily: theme.bodyMedium, fontSize: 13, color: theme.mint, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 4 },
-  title: { fontFamily: theme.display, fontSize: 33, color: theme.ink, letterSpacing: -0.4, lineHeight: 40 },
+  eyebrow: { fontFamily: theme.bodyMedium, fontSize: 12, color: theme.mint, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 4 },
+  title: { fontFamily: theme.display, fontSize: 32, color: theme.ink, letterSpacing: -0.4, lineHeight: 40 },
   section: { fontFamily: theme.display, fontSize: 20, color: theme.ink, marginTop: 10 },
   p: { fontFamily: theme.body, fontSize: 16, color: theme.inkSoft, lineHeight: 24 },
   label: { fontFamily: theme.bodyMedium, fontSize: 13, color: theme.muted },
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     gap: 12,
     ...theme.shadow,
   },
-  btn: { borderRadius: 999, paddingVertical: 16, paddingHorizontal: 22, alignItems: 'center' },
+  btn: { borderRadius: 16, paddingVertical: 16, paddingHorizontal: 22, alignItems: 'center' },
   btnText: { fontFamily: theme.bodyBold, fontSize: 16, letterSpacing: 0.1 },
   input: {
     backgroundColor: theme.field,

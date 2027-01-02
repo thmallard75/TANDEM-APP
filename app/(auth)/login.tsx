@@ -1,7 +1,8 @@
+import { AppearanceButton } from '@/components/AppearanceButton';
 import { alert } from '@/lib/alert';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import { supabase } from '@/lib/supabase';
 import { Button, Card, Input, P, Screen } from '@/components/ui';
@@ -85,19 +86,23 @@ export default function Login() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen style={{ paddingHorizontal: 0 }}>
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 24, gap: 22 }}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 24, gap: 16 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={{ alignItems: 'center', gap: 12 }}>
-            <View style={styles.mark}>
-              <Image source={require('@/assets/icon.png')} style={{ width: 104, height: 104 }} resizeMode="cover" />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', transform: [{ rotate: '-18deg' }] }}>
+              <View style={[styles.mark, { borderColor: theme.mint }]} />
+              <View style={[styles.mark, { borderColor: theme.accent, marginLeft: -10 }]} />
             </View>
             <Text style={styles.brand}>Tandem</Text>
-            <Text style={styles.tagline}>
-              Moins de charge mentale.{'\n'}
-              <Text style={{ color: theme.mint }}>Plus de temps ensemble.</Text>
-            </Text>
+            <AppearanceButton />
+          </View>
+
+          <View style={{ backgroundColor: theme.primaryDeep, borderRadius: 26, padding: 22, gap: 10, overflow: 'hidden' }}>
+            <View style={{ position: 'absolute', width: 180, height: 180, borderRadius: 90, borderWidth: 32, borderColor: '#30534F', top: -60, right: -85 }} />
+            <Text style={styles.tagline}>Moins de charge mentale.{'\n'}<Text style={{ color: '#A1ECD2' }}>Plus de temps ensemble.</Text></Text>
+            <Text style={{ fontFamily: theme.body, color: '#E4F6EE', fontSize: 15, lineHeight: 22 }}>Planifiez la semaine et partagez les tâches du foyer à deux.</Text>
           </View>
 
           <Card>
@@ -129,7 +134,6 @@ export default function Login() {
           <Button title="Voir un exemple de semaine à deux" onPress={() => router.push('/demo')} variant="ghost" />
           <Button title="Tester sans compte" onPress={guest} loading={busy === 'guest'} variant="quiet" />
 
-          <Text style={[styles.foot, { fontSize: 20 }]}>💞</Text>
           <Text style={styles.foot}>Lecture seule sur tes agendas. Rien n'est modifié, rien n'est partagé.</Text>
         </ScrollView>
       </Screen>
@@ -138,8 +142,8 @@ export default function Login() {
 }
 
 const styles = StyleSheet.create({
-  mark: { width: 104, height: 104, borderRadius: 28, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,143,163,0.35)', shadowColor: theme.mint, shadowOpacity: 0.35, shadowRadius: 30, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
-  brand: { fontFamily: theme.display, fontSize: 40, color: theme.ink, letterSpacing: -1 },
-  tagline: { fontFamily: theme.display, fontSize: 19, color: theme.inkSoft, textAlign: 'center', lineHeight: 27 },
+  mark: { width: 28, height: 28, borderRadius: 14, borderWidth: 6 },
+  brand: { flex: 1, fontFamily: theme.display, fontSize: 31, color: theme.ink, letterSpacing: -1 },
+  tagline: { fontFamily: theme.display, fontSize: 26, color: '#FFFFFF', lineHeight: 32 },
   foot: { fontFamily: theme.body, fontSize: 13, color: theme.muted, textAlign: 'center', lineHeight: 19 },
 });

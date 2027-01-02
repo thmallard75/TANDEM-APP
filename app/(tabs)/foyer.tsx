@@ -1,3 +1,4 @@
+import { AppearanceButton } from '@/components/AppearanceButton';
 import { alert } from '@/lib/alert';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
@@ -251,7 +252,7 @@ export default function Foyer() {
   return (
     <Screen style={{ paddingHorizontal: 0 }}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, gap: 16 }} showsVerticalScrollIndicator={false}>
-        <Header eyebrow="Foyer" title={household?.name ?? ''} />
+        <Header right={<AppearanceButton />} eyebrow="Foyer" title={household?.name ?? ''} />
 
         <SectionTitle>L'équipe</SectionTitle>
         <Card>

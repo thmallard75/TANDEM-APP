@@ -8,7 +8,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { useStore } from '@/lib/store';
 import { useAppFonts } from '@/lib/fonts';
-import { theme } from '@/lib/theme';
+import { dark, theme } from '@/lib/theme';
 import { captureInviteFromUrl } from '@/lib/invite';
 import { Celebration } from '@/components/Celebration';
 import { setupPwaHead } from '@/lib/pwa';
@@ -84,7 +84,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style={dark ? "light" : "dark"} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg } }}>
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />

@@ -12,6 +12,7 @@ export function TaskCard({ task, members, meId, childName }: { task: Task; membe
 
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={() => router.push(`/task/${task.id}`)}
       style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.99 }], opacity: 0.95 }]}
     >
@@ -19,7 +20,7 @@ export function TaskCard({ task, members, meId, childName }: { task: Task; membe
         <Text style={{ fontSize: 20 }}>{cat.emoji}</Text>
       </View>
       <View style={{ flex: 1, gap: 6 }}>
-        <Text style={styles.title} numberOfLines={2}>{task.title}</Text>
+        <Text style={styles.title} numberOfLines={3}>{task.title}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <Pill bg={cat.bg} fg={cat.fg}>{cat.label}</Pill>
           {childName ? <Pill bg="rgba(255,255,255,0.08)" fg={theme.inkSoft}>{childName}</Pill> : null}
@@ -29,9 +30,9 @@ export function TaskCard({ task, members, meId, childName }: { task: Task; membe
         </View>
       </View>
       {owner ? (
-        <Avatar name={owner.display_name} uri={owner.avatar_url} size={30} tone={owner.id === meId ? 'primary' : 'sand'} />
+        <Avatar name={owner.display_name} uri={owner.avatar_url} size={36} tone={owner.id === meId ? 'primary' : 'sand'} />
       ) : (
-        <View style={styles.unassigned}><Text style={{ color: theme.muted, fontSize: 16 }}>?</Text></View>
+        <View style={styles.unassigned}><Text style={{ color: theme.accent, fontFamily: theme.bodyBold, fontSize: 11, textAlign: 'center' }}>À attribuer</Text></View>
       )}
     </Pressable>
   );
@@ -41,15 +42,16 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 10,
     backgroundColor: theme.card,
     borderRadius: theme.radius,
     padding: 14,
     borderWidth: 1,
     borderColor: theme.hairline,
+    ...theme.shadow,
   },
   emoji: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  title: { fontFamily: theme.bodyMedium, fontSize: 16, color: theme.ink, lineHeight: 21 },
+  title: { fontFamily: theme.bodyBold, fontSize: 15, color: theme.ink, lineHeight: 21 },
   meta: { fontFamily: theme.body, fontSize: 13, color: theme.muted },
-  unassigned: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: theme.line, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  unassigned: { maxWidth: 75, paddingHorizontal: 6, paddingVertical: 8, borderRadius: 12, backgroundColor: theme.accentSoft },
 });
