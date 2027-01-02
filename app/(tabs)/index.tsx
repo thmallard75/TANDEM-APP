@@ -65,6 +65,16 @@ export default function Today() {
   const { tasks, recent, members, children, me, household, thanksIn, thankedTaskIds, tipRequests, tipsIn, helps, loveIn, load, celebrate } = useStore();
   const partner = partnerOf(me, members);
   const [open, setOpen] = useState(false);
+  const [allGestures, setAllGestures] = useState(false);
+  const shortcuts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of recent) {
+      if (me && (task.done_by_member_id ?? task.owner_member_id) === me.id) {
+        counts.set(task.title, (counts.get(task.title) ?? 0) + 1);
+      }
+    }
+    return [...GESTURES].sort((a, b) => (counts.get(b.title) ?? 0) - (counts.get(a.title) ?? 0));
+  }, [recent, me]);
   const [adding, setAdding] = useState(false);
   const [helping, setHelping] = useState(false);
   const [loving, setLoving] = useState(false);
@@ -103,7 +113,7 @@ export default function Today() {
   }
 
   async function send() {
-    if (!text.trim() || !household || !me) return;
+    if (sending || !text.trim() || !household || !me) return;
     setSending(true);
     try {
       await submitVoiceNote(household.id, me.id, text.trim());
@@ -119,11 +129,17 @@ export default function Today() {
   }
 
   async function gesture(g: (typeof GESTURES)[number]) {
-    const { error } = await supabase.rpc('log_gesture', { p_title: g.title, p_category: g.cat });
-    if (error) return alert('Oups', error.message);
-    setOpen(false);
-    celebrate();
-    await load();
+    if (sending) return;
+    setSending(true);
+    try {
+      const { error } = await supabase.rpc('log_gesture', { p_title: g.title, p_category: g.cat });
+      if (error) return alert('Oups', error.message);
+      setOpen(false);
+      celebrate();
+      await load();
+    } finally {
+      setSending(false);
+    }
   }
 
   async function thank(taskId: string) {
@@ -208,25 +224,11 @@ export default function Today() {
           <TipCard key={t.id} req={t} toName={nameOf(t.to_member_id)} onDone={load} />
         ))}
 
-        {!partner && household && members.length > 0 && (
-          <Card tint>
-            <Text style={styles.briefTitle}>🚲 Tandem se joue à deux</Text>
-            <Text style={styles.briefWho}>Invite ton ou ta partenaire : c'est à deux que l'app montre qui porte quoi et propose des relais.</Text>
-            <Button title="Envoyer l'invitation" onPress={() => shareInvite(household.invite_code)} variant="ghost" />
-          </Card>
-        )}
 
-        {(recent.length > 0 || tasks.length >= 3) && <PushPrompt />}
-
-        {!childFilter && <RelayCard />}
-
-        {!childFilter && (recent.length > 0 || tasks.length > 0) && <MoodRow onOverwhelmed={() => setHelping(true)} />}
-
-        {!childFilter && <HabitCard />}
 
         <View style={styles.viewTabs}>
           {(['list', 'week'] as const).map((v) => (
-            <Pressable key={v} onPress={() => setView(v)} style={[styles.viewTab, view === v && styles.viewTabOn]}>
+            <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: view === v }} onPress={() => { setView(v); if (v === 'week') setChildFilter(null); }} style={[styles.viewTab, view === v && styles.viewTabOn]}>
               <Text style={[styles.kidText, view === v && { color: theme.ink }]}>{v === 'list' ? 'Liste' : 'Semaine'}</Text>
             </Pressable>
           ))}
@@ -275,7 +277,7 @@ export default function Today() {
             {near.length === 0 && (
               <Card tint>
                 <Text style={styles.briefTitle}>Rien aujourd'hui ni demain 🌿</Text>
-                <Text style={styles.briefWho}>La suite est juste en dessous quand tu veux y jeter un œil.</Text>
+                <Text style={styles.briefWho}>{later[0]?.[0]} · {later[0]?.[1][0]?.title}</Text>
               </Card>
             )}
             {near.map(([day, list]) => (
@@ -288,7 +290,7 @@ export default function Today() {
             ))}
             {laterCount > 0 && (
               <Pressable onPress={() => setShowLater(!showLater)} style={styles.fold}>
-                <Text style={styles.foldText}>Plus tard · {laterCount}</Text>
+                <Text style={styles.foldText}>À venir · {laterCount}</Text>
                 <Ionicons name={showLater ? 'chevron-up' : 'chevron-down'} size={18} color={theme.muted} />
               </Pressable>
             )}
@@ -341,16 +343,23 @@ export default function Today() {
             )}
           </View>
         )}
+        {!childFilter && <RelayCard />}
+        {!childFilter && (recent.length > 0 || tasks.length > 0) && <MoodRow onOverwhelmed={() => setHelping(true)} />}
+        {!childFilter && <HabitCard />}
+        {!partner && household && members.length > 0 && (
+          <Button title="Inviter mon partenaire" onPress={() => shareInvite(household.invite_code)} variant="ghost" />
+        )}
+        {recent.length > 0 && <PushPrompt />}
       </ScrollView>
 
       <View style={styles.fabRow}>
-        <Pressable onPress={() => setAdding(true)} style={({ pressed }) => [styles.fabShadow, pressed && { transform: [{ scale: 0.97 }] }]}>
+        <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={({ pressed }) => [styles.fabShadow, pressed && { transform: [{ scale: 0.97 }] }]}>
           <LinearGradient colors={GRADIENT.love} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fab}>
             <Ionicons name="add" size={22} color={theme.onGradient} />
             <Text style={styles.fabText}>À faire</Text>
           </LinearGradient>
         </Pressable>
-        <Pressable onPress={() => setOpen(true)} style={({ pressed }) => [styles.fabSecond, pressed && { transform: [{ scale: 0.97 }] }]}>
+        <Pressable accessibilityRole="button" onPress={() => { setAllGestures(false); setOpen(true); }} style={({ pressed }) => [styles.fabSecond, pressed && { transform: [{ scale: 0.97 }] }]}>
           <Ionicons name="checkmark" size={20} color={theme.mint} />
           <Text style={[styles.fabText, { color: theme.mint }]}>J'ai géré</Text>
         </Pressable>
@@ -364,26 +373,40 @@ export default function Today() {
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
         <View style={styles.sheet}>
           <View style={styles.handle} />
-          <Text style={styles.sheetTitle}>Qu'est-ce que tu viens de gérer ?</Text>
-          <ScrollView style={{ maxHeight: 250 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            <View style={styles.gestures}>
-              {GESTURES.map((g) => (
-                <Pressable key={g.title} onPress={() => gesture(g)} style={({ pressed }) => [styles.gesture, pressed && { backgroundColor: theme.primarySoft }]}>
-                  <Text style={{ fontSize: 16 }}>{g.emoji}</Text>
-                  <Text style={styles.gestureText}>{g.title}</Text>
-                </Pressable>
-              ))}
+          <View style={styles.briefRow}>
+            <Text style={[styles.sheetTitle, { flex: 1 }]}>J’ai géré</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => setOpen(false)} style={styles.closeSheet}>
+              <Ionicons name="close" size={24} color={theme.ink} />
+            </Pressable>
+          </View>
+          <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled">
+            <View style={{ gap: 12 }}>
+              <P muted style={{ fontSize: 14 }}>Touche une activité pour l’enregistrer.</P>
+              <View style={styles.gestures}>
+                {(allGestures ? shortcuts : shortcuts.slice(0, 6)).map((g) => (
+                  <Pressable key={g.title} accessibilityRole="button" disabled={sending} onPress={() => gesture(g)}
+                    style={({ pressed }) => [styles.gesture, pressed && { backgroundColor: theme.primarySoft }]}>
+                    <Text style={{ fontSize: 21 }}>{g.emoji}</Text>
+                    <Text style={styles.gestureText}>{g.title}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: allGestures }}
+                onPress={() => setAllGestures(!allGestures)} style={styles.moreGestures}>
+                <Text style={styles.foldText}>{allGestures ? 'Réduire' : 'Voir les ' + shortcuts.length + ' activités'}</Text>
+                <Ionicons name={allGestures ? 'chevron-up' : 'chevron-down'} size={18} color={theme.mint} />
+              </Pressable>
+              <P muted style={{ fontSize: 14 }}>Autre activité</P>
+              <Input
+                placeholder="J'ai pris le rdv pédiatre de Tom pour mardi"
+                value={text}
+                onChangeText={setText}
+                multiline
+                style={{ minHeight: 64, textAlignVertical: 'top' }}
+              />
+              <Button title="Enregistrer le texte" onPress={send} loading={sending} />
             </View>
           </ScrollView>
-          <P muted style={{ fontSize: 14 }}>Ou dis-le avec tes mots (le micro du clavier marche aussi) :</P>
-          <Input
-            placeholder="J'ai pris le rdv pédiatre de Tom pour mardi"
-            value={text}
-            onChangeText={setText}
-            multiline
-            style={{ minHeight: 64, textAlignVertical: 'top' }}
-          />
-          <Button title="C'est noté" onPress={send} loading={sending} />
         </View>
       </Modal>
     </Screen>
@@ -447,7 +470,7 @@ const styles = StyleSheet.create({
   thanked: { fontFamily: theme.body, fontSize: 12, color: theme.muted },
   heartBadge: { width: 30, height: 30, borderRadius: 15, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center', marginLeft: -9, zIndex: 2 },
   viewTabs: { flexDirection: 'row', backgroundColor: theme.card, borderRadius: 999, padding: 4 },
-  viewTab: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
+  viewTab: { flex: 1, minHeight: 44, justifyContent: 'center', paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
   viewTabOn: { backgroundColor: theme.cardTint },
   fabRow: { position: 'absolute', bottom: 20, alignSelf: 'center', flexDirection: 'row', gap: 10, alignItems: 'center' },
   fabSecond: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 15, paddingHorizontal: 20, borderRadius: 999, backgroundColor: theme.card, borderWidth: 1, borderColor: 'rgba(255,143,163,0.35)' },
@@ -462,10 +485,12 @@ const styles = StyleSheet.create({
   fab: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 16, paddingHorizontal: 26, borderRadius: 999 },
   fabText: { fontFamily: theme.bodyBold, fontSize: 16, color: theme.onGradient },
   backdrop: { flex: 1, backgroundColor: 'rgba(8,12,26,0.65)' },
-  sheet: { backgroundColor: theme.card, borderTopWidth: 1, borderColor: theme.hairline, width: '100%', maxWidth: 480, alignSelf: 'center', padding: 20, paddingBottom: 32, gap: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  sheet: { maxHeight: '92%', backgroundColor: theme.card, borderTopWidth: 1, borderColor: theme.hairline, width: '100%', maxWidth: 480, alignSelf: 'center', padding: 20, paddingBottom: 32, gap: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3, backgroundColor: theme.line, alignSelf: 'center', marginBottom: 4 },
   sheetTitle: { fontFamily: theme.display, fontSize: 22, color: theme.ink },
   gestures: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  gesture: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.field },
-  gestureText: { fontFamily: theme.bodyMedium, fontSize: 13, color: theme.inkSoft },
+  closeSheet: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  moreGestures: { minHeight: 44, flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center' },
+  gesture: { flexBasis: '47%', flexGrow: 1, minHeight: 80, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 16, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.field },
+  gestureText: { fontFamily: theme.bodyMedium, fontSize: 14, color: theme.ink, textAlign: 'center' },
 });
