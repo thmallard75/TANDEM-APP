@@ -1,3 +1,4 @@
+import { CancelTask } from '@/components/CancelTask';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Avatar, Pill } from '@/components/ui';
@@ -11,10 +12,11 @@ export function TaskCard({ task, members, meId, childName }: { task: Task; membe
   const time = due && (due.getHours() || due.getMinutes()) ? due.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : null;
 
   return (
+    <View style={styles.card}>
     <Pressable
       accessibilityRole="button"
       onPress={() => router.push(`/task/${task.id}`)}
-      style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.99 }], opacity: 0.95 }]}
+      style={({ pressed }) => [{flexDirection:'row',alignItems:'center',gap:10}, pressed && { transform: [{ scale: 0.99 }], opacity: 0.95 }]}
     >
       <View style={[styles.emoji, { backgroundColor: cat.bg }]}>
         <Text style={{ fontSize: 20 }}>{cat.emoji}</Text>
@@ -35,17 +37,17 @@ export function TaskCard({ task, members, meId, childName }: { task: Task; membe
         <View style={styles.unassigned}><Text style={{ color: theme.accent, fontFamily: theme.bodyBold, fontSize: 11, textAlign: 'center' }}>À attribuer</Text></View>
       )}
     </Pressable>
+    <View style={{alignSelf:'flex-end'}}><CancelTask task={task} /></View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    paddingBottom: 0,
     backgroundColor: theme.card,
     borderRadius: theme.radius,
-    padding: 14,
+    paddingHorizontal: 14, paddingTop:14,
     borderWidth: 1,
     borderColor: theme.hairline,
     ...theme.shadow,

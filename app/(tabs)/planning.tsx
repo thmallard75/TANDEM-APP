@@ -1,5 +1,6 @@
+import { router } from 'expo-router';
 import { ScrollView } from 'react-native';
-import { Header, Screen } from '@/components/ui';
+import { Button, Header, Screen } from '@/components/ui';
 import { WeekView } from '@/components/WeekView';
 
 export default function Planning() {
@@ -7,6 +8,7 @@ export default function Planning() {
     <Screen>
       <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
         <Header eyebrow="Tandem" title="Planning" />
+        <Button title="Historique des tâches" variant="ghost" onPress={() => router.push('/historique')} />
         <WeekView />
       </ScrollView>
     </Screen>

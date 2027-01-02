@@ -1,3 +1,4 @@
+import { CancelTask } from '@/components/CancelTask';
 import { alert } from '@/lib/alert';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -15,6 +16,7 @@ export default function TaskScreen() {
   const { members, me, load, celebrate } = useStore();
   const [task, setTask] = useState<Task | null>(null);
   const [layers, setLayers] = useState<TaskLayer[]>([]);
+  const [changing, setChanging] = useState(false);
   const [customDate, setCustomDate] = useState('');
 
   useEffect(() => {
@@ -38,11 +40,30 @@ export default function TaskScreen() {
     await load();
   }
 
-  async function dismiss() {
-    const { error } = await supabase.from('tasks').update({ status: 'dismissed' }).eq('id', id);
-    if (error) return alert('Oups', error.message);
-    await load();
-    router.back();
+  async function toggleArchive() {
+    if (!task || !me || changing) return;
+    const restore = task.status === 'dismissed';
+    // Une tâche terminée puis archivée conserve son état et ses informations de réalisation.
+    const status = restore ? (task.done_at ? 'done' : 'todo') : 'dismissed';
+    setChanging(true);
+    try {
+      const { data, error } = await supabase.from('tasks').update({ status })
+        .eq('household_id', me.household_id).eq('id', task.id).eq('status', task.status)
+        .select('*').maybeSingle();
+      if (error) return alert('Modification impossible', error.message);
+      if (!data) {
+        await load();
+        return alert('Tâche modifiée', 'Ferme cette fiche et rouvre-la pour voir son état actuel.');
+      }
+      setTask(data);
+      await load();
+      if (restore) {
+        celebrate(status === 'done' ? 'Rétablie dans les tâches terminées' : 'Tâche remise à faire');
+        if (router.canGoBack()) router.back();
+        else router.replace('/(tabs)');
+      }
+    } catch { alert('Connexion interrompue', 'Vérifie l’état de la tâche dans l’historique.'); }
+    finally { setChanging(false); }
   }
 
   async function reopen() {
@@ -88,6 +109,27 @@ export default function TaskScreen() {
 
   if (!task) return <Screen><P muted>Chargement…</P></Screen>;
 
+  if (task.status === 'dismissed') {
+    const back = () => router.canGoBack() ? router.back() : router.replace('/(tabs)');
+    return (
+      <Screen>
+        <ScrollView contentContainerStyle={{gap:16,paddingBottom:36}}>
+          <Pressable onPress={back} accessibilityRole="button" accessibilityLabel="Fermer" style={styles.close}>
+            <Ionicons name="close" size={22} color={theme.ink} />
+          </Pressable>
+          <Ionicons name="archive-outline" size={40} color={theme.mint} />
+          <Text style={styles.label}>{task.done_at ? 'Tâche archivée' : 'Tâche annulée'}</Text>
+          <Text style={styles.title}>{task.title}</Text>
+          {!!task.due_at && <Text style={styles.when}>{formatDue(task.due_at)}</Text>}
+          <P>Tu peux la retrouver dans Historique → Annulées, même après avoir fermé cette fiche.</P>
+          {task.done_at && <P muted>Elle était terminée. Restaure-la pour la retrouver dans « Faites » et pouvoir la rouvrir.</P>}
+          <Button title={task.done_at ? 'Restaurer dans les tâches faites' : 'Remettre à faire'} loading={changing} onPress={toggleArchive} />
+          <Button title="Fermer" onPress={back} variant="quiet" />
+        </ScrollView>
+      </Screen>
+    );
+  }
+
   const cat = CATEGORY_STYLE[task.category];
   const ctx = task.context as Record<string, string | undefined>;
   const isMine = task.owner_member_id === me?.id;
@@ -118,12 +160,13 @@ export default function TaskScreen() {
           {task.source === 'calendar'
             ? 'Lue dans un agenda connecté.'
             : task.source === 'library'
-              ? 'Suggestion de Tandem : une tâche de saison que beaucoup de familles oublient. Si elle ne vous concerne pas, écarte-la en bas de page.'
+              ? 'Suggestion de Tandem : une tâche de saison que beaucoup de familles oublient. Si elle ne vous concerne pas, tu peux l’annuler.'
               : task.source === 'mail'
                 ? 'Repérée dans un mail.'
                 : 'Ajoutée à la main.'}
         </Text>
 
+        {!isDone && <CancelTask full task={task} onChange={setTask} />}
         {!isDone && (
           <Card>
             <Text style={styles.label}>{task.due_at ? 'Changer la date' : 'C\u2019est pour quand ?'}</Text>
@@ -241,11 +284,11 @@ export default function TaskScreen() {
 
         <View style={{ gap: 10, marginTop: 8 }}>
           {isDone ? (
-            <Button title="Rouvrir cette tâche" onPress={reopen} variant="ghost" icon={<Ionicons name="arrow-undo" size={16} color={theme.mint} />} />
+            <Button title="Rouvrir cette tâche" loading={changing} onPress={reopen} variant="ghost" icon={<Ionicons name="arrow-undo" size={16} color={theme.mint} />} />
           ) : (
-            <Button title="C'est fait ✓" onPress={done} variant={isMine ? 'primary' : 'ghost'} />
+            <Button title="C'est fait ✓" loading={changing} onPress={done} variant={isMine ? 'primary' : 'ghost'} />
           )}
-          <Button title={isDone ? 'Supprimer de la liste' : task.source === 'library' ? 'Écarter cette suggestion' : 'Pas une tâche familiale'} onPress={dismiss} variant="quiet" />
+          {isDone && <Button title="Archiver cette tâche" onPress={toggleArchive} loading={changing} variant="quiet" />}
         </View>
       </ScrollView>
     </Screen>

@@ -290,6 +290,14 @@ export default function Today() {
           <Ionicons name="chevron-forward" size={18} color={theme.mint} />
         </Pressable>
 
+        <Pressable accessibilityRole="button" onPress={() => router.push('/historique')}
+          style={{flexDirection:'row', alignItems:'center', gap:10, minHeight:44, paddingHorizontal:8}}>
+          <Ionicons name="time-outline" size={22} color={theme.mint} />
+          <Text style={{fontFamily:theme.bodyBold, color:theme.ink, fontSize:15}}>Historique</Text>
+          <Text style={{flex:1,fontFamily:theme.body, color:theme.muted,fontSize:13}}>Faites et annulées</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.muted} />
+        </Pressable>
+
         {children.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Pressable onPress={() => setChildFilter(null)} style={[styles.kid, !childFilter && styles.kidOn]}>
@@ -361,7 +369,7 @@ export default function Today() {
         {!selected && recent.length > 0 && !childFilter && (
           <View style={{ gap: 10 }}>
             <Pressable onPress={() => setShowDone(!showDone)} style={styles.fold}>
-              <Text style={styles.foldText}>Fait cette semaine · {recent.length}</Text>
+              <Text style={styles.foldText}>Récemment faites · {recent.length}</Text>
               <Ionicons name={showDone ? 'chevron-up' : 'chevron-down'} size={18} color={theme.muted} />
             </Pressable>
             {showDone && <Text style={styles.briefWho}>Touche une ligne pour la rouvrir.</Text>}

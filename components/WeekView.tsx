@@ -1,3 +1,4 @@
+import { CancelTask } from '@/components/CancelTask';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -116,7 +117,8 @@ export function WeekView() {
                 list.map((t) => {
                   const at = timed(t);
                   return (
-                    <Pressable key={t.id} onPress={() => router.push(`/task/${t.id}`)} style={styles.row}>
+                    <View key={t.id} style={{flexDirection:'row',alignItems:'center',gap:4}}>
+                    <Pressable onPress={() => router.push(`/task/${t.id}`)} style={[styles.row,{flex:1}]}>
                       <View style={[styles.dot, { backgroundColor: color(t) }]} />
                       <Text style={styles.time}>{at ? at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '·'}</Text>
                       <Text style={styles.title} numberOfLines={2}>
@@ -125,6 +127,8 @@ export function WeekView() {
                       </Text>
                       {clashes.has(t.id) && <Text style={styles.clash}>⚠️ même heure</Text>}
                     </Pressable>
+                    <CancelTask task={t} />
+                    </View>
                   );
                 })
               )}
