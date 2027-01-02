@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { partnerOf, useStore } from '@/lib/store';
@@ -34,7 +34,16 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
   const session = useRef(0);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [listening, setListening] = useState(false);
-  const stopRef = useRef<(() => void) | null>(null);
+  const voice = useRef<ReturnType<typeof startDictation>>(null);
+  const field = useRef<TextInput>(null);
+  const [voiceStatus, setVoiceStatus] = useState('');
+  useEffect(() => () => { voice.current?.cancel(); }, []);
+  function cancelVoice() {
+    voice.current?.cancel();
+    voice.current = null;
+    setListening(false);
+    setVoiceStatus('');
+  }
 
   const dates: { label: string; date: Date }[] = [
     { label: "Aujourd'hui", date: dayFromNow(0) },
@@ -50,7 +59,7 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
     setPhoto(null);
     setNotice('');
     setDatesText([]);
-    stopRef.current?.();
+    cancelVoice();
     setTitle('');
     setWhen(null);
     setCustom('');
@@ -86,17 +95,37 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
   }
 
   function dictate() {
-    if (listening) return stopRef.current?.();
-    const id = ++session.current;
+    if (voice.current) {
+      setVoiceStatus('Fin de la dictée…');
+      voice.current.stop();
+      return;
+    }
+    const prefix = free.trimEnd();
     setNotice('');
-    const stop = startDictation(
-      said => { if (id === session.current) setFree(prev => (prev ? prev + ' ' + said : said).slice(0,2000)); },
-      () => { if (id === session.current) setListening(false); },
-      () => { if (id === session.current) setNotice('Dicte avec le micro du clavier ou écris tes tâches.'); }
-    );
-    if (!stop) return setNotice('Utilise le micro du clavier dans le champ de texte.');
-    stopRef.current = stop;
     setListening(true);
+    setVoiceStatus('Démarrage du micro… Autorise le micro si nécessaire.');
+    let finished = false;
+    voice.current = startDictation(
+      () => setVoiceStatus('Je t’écoute… Parle maintenant.'),
+      phrase => setFree((prefix ? prefix + ' ' + phrase : phrase).slice(0,2000)),
+      message => {
+        finished = true;
+        voice.current = null;
+        setListening(false);
+        setVoiceStatus(message);
+      },
+    );
+    if (!voice.current && !finished) {
+      setListening(false);
+      setVoiceStatus('Utilise le micro du clavier pour dicter tes tâches.');
+    }
+  }
+
+  function openKeyboard() {
+    cancelVoice();
+    setNotice('');
+    setVoiceStatus('Touche le micro du clavier pour dicter, puis relis le texte.');
+    field.current?.focus();
   }
 
   function review(found: Proposal[]) {
@@ -198,7 +227,7 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
             <View style={styles.tabs}>
               {(['one', 'many', 'scan'] as const).map((m) => (
                 <Pressable key={m} accessibilityRole="tab" accessibilityState={{selected: mode === m}} disabled={busy}
-                  onPress={() => { session.current++; stopRef.current?.(); setListening(false); setNotice(''); setMode(m); }} style={[styles.tab, mode === m && styles.tabOn]}>
+                  onPress={() => { session.current++; cancelVoice(); setListening(false); setNotice(''); setMode(m); }} style={[styles.tab, mode === m && styles.tabOn]}>
                   <Ionicons name={m === 'one' ? 'create-outline' : m === 'many' ? 'mic-outline' : 'scan-outline'} size={21} color={mode === m ? theme.mint : theme.muted} />
                   <Text style={[styles.tabText, mode === m && { color: theme.ink }]}>{m === 'one' ? 'Manuel' : m === 'many' ? 'Dictée' : 'Scanner'}</Text>
                 </Pressable>
@@ -296,11 +325,27 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
           ) : (
             <>
               <Text style={styles.label}>Dicte plusieurs tâches ou écris-les en une fois. Sépare-les par « puis » ou par un retour à la ligne.</Text>
-              {canDictate() && !busy ? (
-                <Button title={listening ? 'Arrêter la dictée' : 'Dicter mes tâches'} onPress={dictate} variant="ghost" />
-              ) : <Text style={styles.propMeta}>Tu peux utiliser le micro de ton clavier.</Text>}
-              <Input placeholder="Demain je fais les courses à 17h, puis samedi récupérer le colis" value={free} editable={!busy}
-                onChangeText={setFree} multiline maxLength={2000} style={{ minHeight: 100, textAlignVertical: 'top' }} />
+              {canDictate() && !busy && (
+                <Pressable accessibilityRole="button" onPress={dictate}
+                  style={({pressed})=>({ minHeight:52, borderRadius:16, flexDirection:'row', alignItems:'center', justifyContent:'center', gap:8,
+                    backgroundColor:listening ? theme.accentSoft : theme.primarySoft, opacity:pressed ? 0.65 : 1 })}>
+                  <Ionicons name={listening ? 'stop-circle' : 'mic'} size={22} color={listening ? theme.accent : theme.mint} />
+                  <Text style={{fontFamily:theme.bodyBold, color:listening ? theme.accent : theme.mint}}>
+                    {listening ? 'Arrêter la dictée' : 'Dicter mes tâches'}
+                  </Text>
+                </Pressable>
+              )}
+              {!!voiceStatus && <Text accessibilityLiveRegion="polite" style={styles.label}>{voiceStatus}</Text>}
+              <TextInput ref={field} accessibilityLabel="Texte de la dictée"
+                placeholder="Demain je fais les courses à 17h, puis samedi récupérer le colis" placeholderTextColor={theme.muted}
+                value={free} editable={!busy} onFocus={() => { if (voice.current) cancelVoice(); }}
+                onChangeText={value => { setFree(value); setVoiceStatus(''); }} multiline maxLength={2000}
+                style={{ minHeight:100, textAlignVertical:'top', borderRadius:16, padding:14, fontSize:16, color:theme.ink,
+                  backgroundColor:theme.field, borderWidth:1, borderColor:theme.line, fontFamily:theme.body }} />
+              {!busy && <Pressable accessibilityRole="button" onPress={openKeyboard}
+                style={{minHeight:44,justifyContent:'center',alignItems:'center'}}>
+                <Text style={{color:theme.mint,fontFamily:theme.bodyBold}}>Utiliser le micro du clavier</Text>
+              </Pressable>}
               {!free && !busy && !listening && <Button title="Essayer un exemple" variant="quiet" onPress={()=>setFree('Demain je fais les courses à 17h, puis samedi récupérer le colis, puis lundi prendre rendez-vous')} />}
               <Text style={styles.propMeta}>La dictée dépend du service vocal du navigateur. « Analyser » envoie le texte et les prénoms du foyer à OpenAI. Le découpage local reste sur cet appareil.</Text>
               {!listening && <Button title="Analyser le texte" onPress={()=>understand()} loading={busy} />}

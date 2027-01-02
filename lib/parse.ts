@@ -55,36 +55,83 @@ export function proposalDue(p: Proposal): Date | null {
   return new Date(y, m - 1, d, hh, mm);
 }
 
-/** Dictée : disponible sur Chrome, Edge et Safari récents. Renvoie null si le navigateur ne sait pas. */
-export function startDictation(onText: (text: string) => void, onEnd: () => void, onError: () => void): (() => void) | null {
-  if (Platform.OS !== 'web') return null;
-  const w = window as any;
-  const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
-  if (!SR) return null;
+export type VoiceSession = { stop: () => void; cancel: () => void };
+
+function speechEngine() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
   try {
-    const rec = new SR();
-    rec.lang = 'fr-FR';
-    rec.interimResults = false;
-    rec.continuous = false;
-    rec.onresult = (e: any) => {
-      const said = Array.from(e.results as any[]).map((r: any) => r[0]?.transcript ?? '').join(' ').trim();
-      if (said) onText(said);
-    };
-    rec.onend = onEnd;
-    rec.onerror = () => { onError(); onEnd(); };
-    rec.start();
-    return () => {
-      try {
-        rec.stop();
-      } catch {}
-    };
-  } catch {
-    return null;
-  }
+    const w = window as any;
+    return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+  } catch { return null; }
 }
 
-export const canDictate = () => {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
-  const w = window as any;
-  return !!(w.SpeechRecognition || w.webkitSpeechRecognition);
+export const canDictate = () => !!speechEngine();
+
+const errors: Record<string, string> = {
+  'not-allowed': 'Accès refusé. Vérifie l’autorisation du micro pour Tandem dans ton navigateur.',
+  'service-not-allowed': 'Reconnaissance vocale indisponible. Sur iPhone, essaie dans Safari avec Siri activé.',
+  'audio-capture': 'Micro indisponible. Vérifie qu’une autre application ne l’utilise pas.',
+  'no-speech': 'Aucune parole détectée. Réessaie ou utilise le micro du clavier.',
+  'language-not-supported': 'La dictée en français est indisponible dans ce navigateur.',
+  network: 'Le service vocal ne répond pas. Vérifie ta connexion ou utilise le clavier.',
+  timeout: 'Le micro ne démarre pas. Ouvre le clavier puis touche son micro.',
 };
+
+// Démarrer dans le geste utilisateur et toujours libérer l’interface, même sans onend.
+export function startDictation(
+  onReady: () => void,
+  onTranscript: (value: string) => void,
+  onFinish: (message: string) => void,
+): VoiceSession | null {
+  const Engine = speechEngine();
+  if (!Engine) return null;
+  let rec: any;
+  let done = false, started = false, stopping = false, heard = false;
+  let timer: ReturnType<typeof setTimeout>;
+  function finish(code = '', cancel = false) {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    if (rec) {
+      rec.onstart = rec.onaudiostart = rec.onresult = rec.onerror = rec.onend = null;
+      if (code || cancel || stopping) { try { rec.abort(); } catch {} }
+    }
+    if (!cancel) onFinish(code ? errors[code] || 'Dictée interrompue. Essaie le micro du clavier.' :
+      heard ? '' : errors['no-speech']);
+  }
+  function stop() {
+    if (done || stopping) return;
+    stopping = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => finish(), 1800);
+    try { rec.stop(); } catch { finish('aborted'); }
+  }
+  function ready() {
+    if (started || done || stopping) return;
+    started = true;
+    clearTimeout(timer);
+    timer = setTimeout(stop, 60000);
+    onReady();
+  }
+  try {
+    rec = new Engine();
+    rec.lang = 'fr-FR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onstart = rec.onaudiostart = ready;
+    rec.onresult = (e: any) => {
+      if (done) return;
+      ready();
+      // Les résultats intermédiaires remplacent la phrase en cours.
+      const phrase = Array.from(e.results as any[]).map(r => r[0]?.transcript ?? '').join(' ').trim();
+      if (phrase) { heard = true; onTranscript(phrase); }
+    };
+    rec.onend = () => finish();
+    rec.onerror = (e: any) => finish(e.error || 'aborted');
+    timer = setTimeout(() => finish('timeout'), 8000);
+    rec.start();
+  } catch (e: any) {
+    finish(e?.name === 'NotAllowedError' ? 'not-allowed' : 'service-not-allowed');
+  }
+  return done ? null : { stop, cancel: () => finish('', true) };
+}
