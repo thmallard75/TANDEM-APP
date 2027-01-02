@@ -247,6 +247,7 @@ export default function Today() {
           </Card>
         )}
 
+        {!childFilter && !selected && <RelayCard />}
         <Animated.View style={{ transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }], backgroundColor: theme.primaryDeep, borderRadius: 24, padding: 14, gap: 12, ...theme.shadow }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <Text style={{ fontFamily: theme.display, fontSize: 20, color: '#FFFFFF', flex: 1 }}>
@@ -394,7 +395,7 @@ export default function Today() {
             )}
           </View>
         )}
-        {!childFilter && <RelayCard />}
+
         {!childFilter && (recent.length > 0 || tasks.length > 0) && <MoodRow onOverwhelmed={() => setHelping(true)} />}
         {!childFilter && <HabitCard />}
         {!partner && household && members.length > 0 && (

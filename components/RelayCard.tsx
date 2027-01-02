@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -13,8 +13,7 @@ import type { Task } from '@/lib/types';
 // La personne qui porte le moins voit d'elle-même ce qu'elle peut reprendre :
 // l'autre n'a pas à demander, ni à « gérer l'app » en plus du reste.
 
-const weight = (t: Task) => t.size ?? 2;
-const load = (list: Task[]) => list.reduce((n, t) => n + weight(t), 0);
+import { rankRelays } from '@/lib/assistant';
 
 /** Lundi de la semaine en cours : la carte masquée revient la semaine suivante. */
 function weekKey() {
@@ -43,38 +42,26 @@ export function RelayCard() {
   const [hidden, setHidden] = useState(hiddenThisWeek);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const state = useMemo(() => {
-    if (!me || !partner) return null;
-    const mine = tasks.filter((t) => t.owner_member_id === me.id);
-    const theirs = tasks.filter((t) => t.owner_member_id === partner.id);
-    const a = load(mine);
-    const b = load(theirs);
-    // Si l'autre s'est dit fatigué·e ou débordé·e aujourd'hui, on propose dès la première tâche.
-    const mood = moods[partner.id];
-    const low = mood === 'tired' || mood === 'overwhelmed';
-    // Sinon on ne propose rien tant que l'écart avec l'objectif choisi est faible : pas de comptes d'apothicaire.
-    const theirTarget = 100 - targetFor(household, me.id);
-    if (theirs.length === 0) return null;
-    if (!low && (theirs.length < 3 || b < a + 3 || (b / (a + b)) * 100 <= theirTarget + 10)) return null;
-    // Les plus proches d'abord, en laissant de côté ce qui est déjà en retard.
-    const now = Date.now();
-    const picks = theirs
-      .filter((t) => !t.due_at || new Date(t.due_at).getTime() >= now)
-      .sort((x, y) => (x.due_at ? new Date(x.due_at).getTime() : Infinity) - (y.due_at ? new Date(y.due_at).getTime() : Infinity))
-      .slice(0, 2);
-    if (picks.length === 0) return null;
-    return { mine: mine.length, theirs: theirs.length, picks, low, mood };
-  }, [me?.id, partner?.id, tasks, moods, household?.target]);
-
-  if (hidden || !state || !me || !partner) return null;
+  if (hidden || !me || !partner) return null;
+  const mine = tasks.filter(t => t.owner_member_id === me.id);
+  const theirs = tasks.filter(t => t.owner_member_id === partner.id);
+  const mood = moods[partner.id];
+  const low = mood === 'tired' || mood === 'overwhelmed';
+  const target = targetFor(household, me.id);
+  if (moods[me.id] === 'overwhelmed' || moods[me.id] === 'tired') return null;
+  const picks = rankRelays(mine, theirs, target, low);
+  if (!picks.length) return null;
 
   async function take(task: Task) {
+    if (busy) return;
     setBusy(task.id);
+    try {
     const { error } = await supabase.rpc('assign_task', { p_task_id: task.id, p_member_id: me!.id });
-    setBusy(null);
+
     if (error) return alert('Oups', error.message);
     celebrate(`C’est à toi en entier 🤝 ${partner!.display_name} n’a plus à y penser`);
     await reload();
+    } finally { setBusy(null); }
   }
 
   function hide() {
@@ -89,20 +76,21 @@ export function RelayCard() {
   return (
     <Card tint>
       <View style={styles.head}>
-        <Text style={styles.title}>🤝 À toi de jouer</Text>
+        <Text style={styles.title}>Un coup de main ?</Text>
         <Pressable onPress={hide} hitSlop={10} accessibilityLabel="Masquer cette semaine">
           <Ionicons name="close" size={22} color={theme.muted} />
         </Pressable>
       </View>
       <Text style={styles.text}>
-        {state.low ? `${partner.display_name} se sent ${state.mood === 'overwhelmed' ? 'débordé·e' : 'fatigué·e'} aujourd'hui. ` : ''}
-        {partner.display_name} porte {state.theirs} tâche{state.theirs > 1 ? 's' : ''} en ce moment, toi {state.mine}. Prends-en une en entier : y penser, décider, la faire. Sans qu'on te le demande.
+        {low ? partner.display_name + ' se sent ' + (mood === 'overwhelmed' ? 'débordé·e' : 'fatigué·e') + ' aujourd’hui.' : 'Votre objectif est de ' + target + ' % pour toi.'}
+        {' '}Si tu reprends une tâche, voici ta nouvelle part de la charge en cours.
       </Text>
-      {state.picks.map((t) => (
+      {picks.map(({ task: t, before, after }) => (
         <View key={t.id} style={styles.pick}>
           <Pressable style={{ flex: 1 }} onPress={() => router.push(`/task/${t.id}`)}>
             <Text style={styles.pickTitle} numberOfLines={2}>{t.title}</Text>
             <Text style={styles.pickWhen}>{when(t)}</Text>
+            <Text style={{ color: theme.mint, fontFamily: theme.bodyBold, fontSize: 13 }}>Toi · {Math.round(before)} % → {Math.round(after)} %</Text>
           </Pressable>
           <View style={{ minWidth: 118 }}>
             <Button title="Je la prends" onPress={() => take(t)} loading={busy === t.id} variant="accent" />

@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { partnerOf, useStore } from '@/lib/store';
 import { alert } from '@/lib/alert';
 import { dayFromNow, nextWeekday, parseFrenchDate } from '@/lib/dates';
-import { canDictate, parsePhoto, parseText, proposalDue, startDictation, type Proposal } from '@/lib/parse';
+import { canDictate, pickDocument, scanDocument, parseText, proposalDue, startDictation, type Proposal } from '@/lib/parse';
+import { formatted, localTasks, readDate } from '@/lib/assistant';
 import { Button, Input } from '@/components/ui';
 import { theme } from '@/lib/theme';
 import { REPEATS, type Repeat } from '@/lib/types';
@@ -19,7 +20,7 @@ type Who = 'me' | 'partner' | 'undecided';
 export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { me, members, load, celebrate } = useStore();
   const partner = partnerOf(me, members);
-  const [mode, setMode] = useState<'one' | 'many'>('one');
+  const [mode, setMode] = useState<'one' | 'many' | 'scan'>('one');
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState<string | null>(null);
   const [custom, setCustom] = useState('');
@@ -27,6 +28,10 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
   const [repeat, setRepeat] = useState<Repeat | null>(null);
   const [busy, setBusy] = useState(false);
   const [free, setFree] = useState('');
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [datesText, setDatesText] = useState<string[]>([]);
+  const session = useRef(0);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [listening, setListening] = useState(false);
   const stopRef = useRef<(() => void) | null>(null);
@@ -38,7 +43,13 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
     { label: 'Lundi prochain', date: nextWeekday(1) },
   ];
 
-  function close() {
+  function close(force = false) {
+    if (busy && !force) return;
+    session.current++;
+    setListening(false);
+    setPhoto(null);
+    setNotice('');
+    setDatesText([]);
     stopRef.current?.();
     setTitle('');
     setWhen(null);
@@ -52,7 +63,7 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
   }
 
   async function saveOne() {
-    if (title.trim().length < 2) return;
+    if (title.trim().length < 2) return alert('Titre trop court', 'Ajoute au moins deux caractères.');
     let due: Date | null = dates.find((d) => d.label === when)?.date ?? null;
     if (custom.trim()) {
       due = parseFrenchDate(custom.trim());
@@ -69,70 +80,100 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
     });
     setBusy(false);
     if (error) return alert('Oups', error.message);
-    close();
+    close(true);
     celebrate(who === 'me' ? 'C’est noté, tu n’as plus à y penser ✍️' : 'C’est noté ✍️');
     await load();
   }
 
   function dictate() {
     if (listening) return stopRef.current?.();
+    const id = ++session.current;
+    setNotice('');
     const stop = startDictation(
-      (said) => setFree((prev) => (prev ? `${prev} ${said}` : said)),
-      () => setListening(false),
+      said => { if (id === session.current) setFree(prev => (prev ? prev + ' ' + said : said).slice(0,2000)); },
+      () => { if (id === session.current) setListening(false); },
+      () => { if (id === session.current) setNotice('Dicte avec le micro du clavier ou écris tes tâches.'); }
     );
-    if (!stop) return alert('Dictée indisponible', 'Ce navigateur ne la propose pas. Utilise le micro du clavier.');
+    if (!stop) return setNotice('Utilise le micro du clavier dans le champ de texte.');
     stopRef.current = stop;
     setListening(true);
   }
 
-  async function understand() {
-    if (free.trim().length < 3) return;
+  function review(found: Proposal[]) {
+    if (!found.length) return setNotice('Aucune tâche repérée. Reformule ou essaie une photo plus nette.');
+    setDatesText(found.map(formatted));
+    setProposals(found);
+  }
+
+  async function understand(local = false) {
+    if (busy || listening) return;
+    if (mode === 'many' && free.trim().length < 3) return setNotice('Écris ou dicte une phrase avant de continuer.');
+    setNotice('');
+    if (local) return review(localTasks(free));
     setBusy(true);
     try {
-      const found = await parseText(free.trim());
-      if (found.length === 0) alert('Rien trouvé', 'Je n’ai pas repéré de tâche dans cette phrase. Reformule, ou ajoute-la à la main.');
-      else setProposals(found);
-    } catch (e: any) {
-      alert('Oups', e.message ?? 'Réessaie dans un instant.');
-    } finally {
-      setBusy(false);
+      review(mode === 'scan' && photo ? await scanDocument(photo) : await parseText(free.trim()));
+    } catch {
+      if (mode === 'scan') setNotice('Lecture indisponible. Réessaie ou colle le texte de la photo dans Dictée.');
+      else {
+        setNotice('Assistant indisponible. Découpage local utilisé, vérifie les dates et les titres.');
+        review(localTasks(free));
+      }
+    } finally { setBusy(false); }
+  }
+
+  async function choose(camera: boolean) {
+    const id = ++session.current;
+    setNotice('');
+    try {
+      const uri = await pickDocument(camera);
+      if (uri && id === session.current) setPhoto(uri);
+    } catch (e) {
+      if (id === session.current) setNotice(e instanceof Error ? e.message : 'Photo illisible. Choisis une autre image.');
     }
   }
 
-  async function photo() {
-    setBusy(true);
-    try {
-      const found = await parsePhoto();
-      if (found === null) return;
-      if (found.length === 0) alert('Rien trouvé', 'Je n’ai pas repéré de tâche sur cette photo. Essaie avec une photo plus nette.');
-      else setProposals(found);
-    } catch (e: any) {
-      alert('Oups', e.message ?? 'Lecture de la photo impossible.');
-    } finally {
-      setBusy(false);
-    }
+  function edit(i: number, patch: Partial<Proposal>) {
+    setProposals(prev => prev?.map((p,j) => i === j ? {...p, ...patch} : p) ?? null);
   }
 
   async function saveAll() {
-    if (!proposals?.length) return;
+    if (busy || !proposals?.length) return;
+    const batch: Proposal[] = [];
+    for (const [i,p] of proposals.entries()) {
+      const raw = datesText[i].trim();
+      const date = raw ? readDate(raw) : null;
+      if (raw && !date) return alert('Tâche ' + (i+1), 'Date invalide. Exemple 17/11/2027 14:30.');
+      if (p.repeat && !date) return alert('Tâche ' + (i+1), 'Indique le début de la répétition.');
+      if (p.title.trim().length < 2 || p.title.trim().length > 200) return alert('Tâche ' + (i+1), 'Le titre doit contenir entre 2 et 200 caractères.');
+      batch.push({...p, title:p.title.trim(), date:date?.date ?? null, time:date?.time ?? null});
+    }
     setBusy(true);
     let ok = 0;
-    for (const p of proposals) {
-      const due = proposalDue(p);
-      const { error } = await supabase.rpc('add_todo', {
-        p_title: p.title,
-        p_due: due ? due.toISOString() : null,
-        p_owner: p.who === 'partner' ? partner?.id ?? null : null,
-        p_undecided: p.who === 'undecided' || (p.who === 'partner' && !partner),
-        p_repeat: due ? p.repeat : null,
-      });
-      if (!error) ok += 1;
+    try {
+      for (const p of batch) {
+        const { error } = await supabase.rpc('add_todo', {
+          p_title: p.title, p_due: proposalDue(p)?.toISOString() ?? null,
+          p_owner: p.who === 'partner' ? partner?.id ?? null : null,
+          p_undecided: p.who === 'undecided' || (p.who === 'partner' && !partner),
+          p_repeat: p.repeat,
+        });
+        if (error) break;
+        ok++;
+      }
+    } catch {
+      // Garder les tâches sans confirmation dans le brouillon.
+    } finally {
+      setBusy(false);
+      if (ok === batch.length) {
+        close(true);
+        celebrate(ok === 1 ? 'Une tâche ajoutée' : ok + ' tâches ajoutées');
+      } else {
+        review(batch.slice(ok));
+        setNotice(ok + ' ajoutée(s). Vérifie le planning avant de réessayer les tâches sans confirmation.');
+      }
+      await load();
     }
-    setBusy(false);
-    close();
-    if (ok > 0) celebrate(`${ok} tâche${ok > 1 ? 's' : ''} ajoutée${ok > 1 ? 's' : ''} ✍️`);
-    else alert('Oups', 'Aucune tâche n’a pu être ajoutée.');
-    await load();
   }
 
   const whoLabel = (w: Who) => (w === 'me' ? 'Moi' : w === 'partner' ? partner?.display_name ?? 'Partenaire' : 'À décider');
@@ -140,18 +181,26 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
   const whoChoices: Who[] = partner ? ['me', 'partner', 'undecided'] : ['me', 'undecided'];
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
-      <Pressable style={styles.backdrop} onPress={close} />
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={() => close()}>
+      <Pressable style={styles.backdrop} onPress={() => close()} />
       <View style={styles.sheet}>
         <View style={styles.handle} />
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
-          <Text style={styles.title}>Qu'est-ce qu'il faut prévoir ?</Text>
+        <ScrollView key={proposals ? "review" : mode} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
+          <View style={{ flexDirection:'row', alignItems:'center', gap:10 }}>
+            <Text style={[styles.title,{flex:1}]}>{proposals ? 'Vérifie les tâches' : 'Ajouter au planning'}</Text>
+            <Pressable disabled={busy} onPress={() => close()} accessibilityRole="button" accessibilityLabel="Fermer" hitSlop={10}>
+              <Ionicons name="close" size={24} color={theme.ink} />
+            </Pressable>
+          </View>
+          {!!notice && <Text accessibilityLiveRegion="polite" style={styles.label}>{notice}</Text>}
 
           {!proposals && (
             <View style={styles.tabs}>
-              {(['one', 'many'] as const).map((m) => (
-                <Pressable key={m} onPress={() => setMode(m)} style={[styles.tab, mode === m && styles.tabOn]}>
-                  <Text style={[styles.tabText, mode === m && { color: theme.ink }]}>{m === 'one' ? 'Une tâche' : 'Plusieurs d’un coup'}</Text>
+              {(['one', 'many', 'scan'] as const).map((m) => (
+                <Pressable key={m} accessibilityRole="tab" accessibilityState={{selected: mode === m}} disabled={busy}
+                  onPress={() => { session.current++; stopRef.current?.(); setListening(false); setNotice(''); setMode(m); }} style={[styles.tab, mode === m && styles.tabOn]}>
+                  <Ionicons name={m === 'one' ? 'create-outline' : m === 'many' ? 'mic-outline' : 'scan-outline'} size={21} color={mode === m ? theme.mint : theme.muted} />
+                  <Text style={[styles.tabText, mode === m && { color: theme.ink }]}>{m === 'one' ? 'Manuel' : m === 'many' ? 'Dictée' : 'Scanner'}</Text>
                 </Pressable>
               ))}
             </View>
@@ -159,31 +208,35 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
 
           {proposals ? (
             <>
-              <Text style={styles.label}>Voici ce que j'ai compris. Retire ce qui ne va pas, puis valide.</Text>
-              {proposals.map((p, i) => {
-                const due = proposalDue(p);
-                return (
-                  <View key={i} style={styles.prop}>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <Text style={styles.propTitle}>{p.title}</Text>
-                      <Text style={styles.propMeta}>
-                        {due
-                          ? due.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + (p.time ? ` à ${p.time}` : '')
-                          : 'Sans date'}
-                        {p.repeat && due ? ` · ${REPEATS.find((r) => r.value === p.repeat)?.label.toLowerCase()}` : ''}
-                      </Text>
-                      <Pressable onPress={() => setProposals(proposals.map((x, j) => (j === i ? { ...x, who: nextWho(x.who) } : x)))} style={styles.whoTag}>
-                        <Text style={styles.whoTagText}>{whoLabel(p.who)} · changer</Text>
-                      </Pressable>
-                    </View>
-                    <Pressable onPress={() => setProposals(proposals.filter((_, j) => j !== i))} hitSlop={10} accessibilityLabel="Retirer">
+              <Text style={styles.label}>Modifie ou retire les propositions avant de les ajouter au foyer.</Text>
+              {proposals.map((p, i) => (
+                <View key={i} style={styles.prop}>
+                  <View style={{flexDirection:'row', alignItems:'center', justifyContent:'space-between'}}>
+                    <Text style={styles.propTitle}>Tâche {i+1} sur {proposals.length}</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={'Retirer la tâche ' + (i+1)} disabled={busy} hitSlop={10}
+                      onPress={() => {
+                        setDatesText(datesText.filter((_,j) => j !== i));
+                        setProposals(proposals.length > 1 ? proposals.filter((_,j) => j !== i) : null);
+                        setNotice('');
+                      }}>
                       <Ionicons name="close-circle" size={24} color={theme.muted} />
                     </Pressable>
                   </View>
-                );
-              })}
-              <Button title={`Ajouter ${proposals.length > 1 ? `les ${proposals.length} tâches` : 'cette tâche'}`} onPress={saveAll} loading={busy} />
-              <Button title="Recommencer" onPress={() => setProposals(null)} variant="quiet" />
+                  <Input accessibilityLabel={'Titre ' + (i+1)} editable={!busy} value={p.title} onChangeText={title=>edit(i,{title})} multiline maxLength={200} />
+                  <Input label="Date et heure facultatives" placeholder="JJ/MM/AAAA 14:30" editable={!busy} value={datesText[i]}
+                    onChangeText={v=>setDatesText(prev=>prev.map((x,j)=>j===i?v:x))} />
+                  <View style={styles.chips}>
+                    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>edit(i,{who:nextWho(p.who)})} style={styles.whoTag}>
+                      <Text style={styles.whoTagText}>{whoLabel(p.who)} ↻</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>edit(i,{repeat:REPEATS[(REPEATS.findIndex(r=>r.value===p.repeat)+1)%REPEATS.length].value})} style={styles.whoTag}>
+                      <Text style={styles.whoTagText}>{REPEATS.find(r=>r.value===p.repeat)?.label} ↻</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+              <Button title={proposals.length===1 ? 'Ajouter cette tâche' : 'Ajouter les ' + proposals.length + ' tâches'} onPress={saveAll} loading={busy} />
+              {!busy && <Button title="Revenir à la saisie" onPress={()=>{setProposals(null); setNotice('');}} variant="quiet" />}
             </>
           ) : mode === 'one' ? (
             <>
@@ -222,23 +275,36 @@ export function AddTodoSheet({ visible, onClose }: { visible: boolean; onClose: 
 
               <Button title="Ajouter" onPress={saveOne} loading={busy} />
             </>
+          ) : mode === 'scan' ? (
+            <>
+              <Text style={styles.label}>Photographie une invitation, un mot de l’école ou un planning. Masque les informations inutiles.</Text>
+              {photo ? (
+                <>
+                  <Image source={{uri:photo}} accessibilityLabel="Document à analyser" style={{width:'100%',height:195,borderRadius:14,backgroundColor:theme.field}} resizeMode="contain" />
+                  <Text style={styles.propMeta}>« Analyser » envoie la photo et les prénoms du foyer à OpenAI. Seules les tâches que tu valides seront ajoutées.</Text>
+                  <Button title="Analyser la photo" onPress={()=>understand()} loading={busy} />
+                  {!busy && <Button title="Retirer la photo" onPress={()=>{setPhoto(null);setNotice('');}} variant="quiet" />}
+                </>
+              ) : (
+                <>
+                  <Button title="Prendre une photo" onPress={()=>choose(true)} />
+                  <Button title="Choisir une image" variant="ghost" onPress={()=>choose(false)} />
+                  <Text style={styles.propMeta}>Tu pourras vérifier l’image avant de l’envoyer.</Text>
+                </>
+              )}
+            </>
           ) : (
             <>
-              <Text style={styles.label}>Dis tout d'un coup, comme tu le dirais à voix haute. Je sépare les tâches et je te les montre avant d'enregistrer.</Text>
-              <Input
-                placeholder="Demain je récupère Alix à 17h, jeudi j'ai le dentiste et samedi il faut un cadeau pour l'anniversaire de Lucas"
-                value={free}
-                onChangeText={setFree}
-                multiline
-                maxLength={2000}
-                style={{ minHeight: 110, textAlignVertical: 'top' }}
-              />
-              {canDictate() && (
-                <Button title={listening ? 'J’écoute… (toucher pour arrêter)' : '🎙️ Dicter'} onPress={dictate} variant="ghost" />
-              )}
-              <Button title="Comprendre ma phrase" onPress={understand} loading={busy} />
-              <Button title="📷 Photo d'un mot, d'une invitation, d'un planning" onPress={photo} variant="ghost" />
-              <Text style={styles.propMeta}>La phrase ou la photo est envoyée à l'assistant (OpenAI) pour être lue. Rien n'est enregistré avant ta validation.</Text>
+              <Text style={styles.label}>Dicte plusieurs tâches ou écris-les en une fois. Sépare-les par « puis » ou par un retour à la ligne.</Text>
+              {canDictate() && !busy ? (
+                <Button title={listening ? 'Arrêter la dictée' : 'Dicter mes tâches'} onPress={dictate} variant="ghost" />
+              ) : <Text style={styles.propMeta}>Tu peux utiliser le micro de ton clavier.</Text>}
+              <Input placeholder="Demain je fais les courses à 17h, puis samedi récupérer le colis" value={free} editable={!busy}
+                onChangeText={setFree} multiline maxLength={2000} style={{ minHeight: 100, textAlignVertical: 'top' }} />
+              {!free && !busy && !listening && <Button title="Essayer un exemple" variant="quiet" onPress={()=>setFree('Demain je fais les courses à 17h, puis samedi récupérer le colis, puis lundi prendre rendez-vous')} />}
+              <Text style={styles.propMeta}>La dictée dépend du service vocal du navigateur. « Analyser » envoie le texte et les prénoms du foyer à OpenAI. Le découpage local reste sur cet appareil.</Text>
+              {!listening && <Button title="Analyser le texte" onPress={()=>understand()} loading={busy} />}
+              {!busy && !listening && <Button title="Découper localement" onPress={()=>understand(true)} variant="quiet" />}
             </>
           )}
         </ScrollView>
@@ -261,9 +327,9 @@ const styles = StyleSheet.create({
   chip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1.5, borderColor: theme.line },
   chipOn: { borderColor: theme.mint, backgroundColor: theme.primarySoft },
   chipText: { fontFamily: theme.bodyMedium, fontSize: 14, color: theme.muted },
-  prop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12, borderRadius: 16, backgroundColor: theme.cardTint },
+  prop: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: theme.cardTint },
   propTitle: { fontFamily: theme.bodyMedium, fontSize: 15, color: theme.ink },
   propMeta: { fontFamily: theme.body, fontSize: 12, color: theme.muted, lineHeight: 17 },
-  whoTag: { alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: theme.primarySoft },
+  whoTag: { alignSelf: 'flex-start', paddingVertical: 12, paddingHorizontal: 10, borderRadius: 999, backgroundColor: theme.primarySoft },
   whoTagText: { fontFamily: theme.bodyMedium, fontSize: 12, color: theme.mint },
 });
